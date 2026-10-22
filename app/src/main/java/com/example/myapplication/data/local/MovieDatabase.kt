@@ -1,0 +1,16 @@
+package com.example.myapplication.data.local
+
+import androidx.room.Database
+import androidx.room.RoomDatabase
+import com.example.myapplication.data.local.dao.MovieDao
+import com.example.myapplication.data.local.entity.FavoriteGenreEntity
+import com.example.myapplication.data.local.entity.WatchedMovieEntity
+
+@Database(
+    entities = [WatchedMovieEntity::class, FavoriteGenreEntity::class],
+    version = 1,
+    exportSchema = false
+)
+abstract class MovieDatabase : RoomDatabase() {
+    abstract fun movieDao(): MovieDao
+}
