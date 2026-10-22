@@ -32,6 +32,13 @@ interface TmdbApi {
         @Query("page") page: Int = 1
     ): MovieResponse
 
+    @GET("movie/now_playing")
+    suspend fun getNowPlayingMovies(
+        @Query("language") language: String = "pl-PL",
+        @Query("page") page: Int = 1,
+        @Query("region") region: String = "PL"
+    ): MovieResponse
+
     @GET("search/movie")
     suspend fun searchMovies(
         @Query("query") query: String,

@@ -8,7 +8,7 @@ import com.example.myapplication.data.local.entity.WatchedMovieEntity
 
 @Database(
     entities = [WatchedMovieEntity::class, FavoriteGenreEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class MovieDatabase : RoomDatabase() {

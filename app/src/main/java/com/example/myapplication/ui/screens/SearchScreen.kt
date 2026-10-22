@@ -1,10 +1,5 @@
 package com.example.myapplication.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -28,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.LocalActivity
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Star
@@ -46,6 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -61,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.myapplication.ui.components.MovieCard
+import com.example.myapplication.ui.viewmodel.SearchCategoryMode
 import com.example.myapplication.ui.viewmodel.SearchViewModel
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -78,7 +77,9 @@ fun SearchScreen(
     val ratingRange by viewModel.ratingRange.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val isSearchActive by viewModel.isSearchActive.collectAsState()
+    val categoryMode by viewModel.categoryMode.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val isRefreshing by viewModel.isRefreshing.collectAsState()
     val error by viewModel.error.collectAsState()
 
     var showBottomSheet by remember { mutableStateOf(false) }
@@ -99,7 +100,7 @@ fun SearchScreen(
         ) {
             if (!isSearchActive) {
                 Text(
-                    text = "Szukaj filmów",
+                    text = if (categoryMode == SearchCategoryMode.NOW_PLAYING) "Premiery kinowe" else "Szukaj filmów",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -122,6 +123,36 @@ fun SearchScreen(
                             Icon(imageVector = Icons.Default.Close, contentDescription = "Zamknij szukanie")
                         }
                     }
+                )
+            }
+        }
+
+        // PRZEŁĄCZNIK KATEGORII: POPULARNE VS PREMIERY KINOWE
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            modifier = Modifier.padding(bottom = 8.dp)
+        ) {
+            item {
+                FilterChip(
+                    selected = categoryMode == SearchCategoryMode.POPULAR,
+                    onClick = { viewModel.selectCategoryMode(SearchCategoryMode.POPULAR) },
+                    label = { Text("Wszystkie / Popularne") },
+                    modifier = Modifier.padding(end = 8.dp)
+                )
+            }
+            item {
+                FilterChip(
+                    selected = categoryMode == SearchCategoryMode.NOW_PLAYING,
+                    onClick = { viewModel.selectCategoryMode(SearchCategoryMode.NOW_PLAYING) },
+                    label = { Text("Premiery kinowe") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.LocalActivity,
+                            contentDescription = "Kino",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    modifier = Modifier.padding(end = 8.dp)
                 )
             }
         }
@@ -162,45 +193,56 @@ fun SearchScreen(
             }
         }
 
-        // LISTA / SIATKA FILMÓW (Domyślnie ładuje popularne filmy bez pustego ekranu!)
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            } else if (error != null) {
-                Text(
-                    text = error ?: "Wystąpił błąd",
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(16.dp)
-                )
-            } else if (movies.isEmpty()) {
-                Text(
-                    text = "Brak filmów spełniających kryteria.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(8.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(movies) { movie ->
-                        MovieCard(
-                            title = movie.title,
-                            posterPath = movie.posterPath,
-                            onClick = { onMovieClick(movie.id) }
-                        )
+        // PULL-TO-REFRESH BOX Z SIATKĄ DOWOLNEJ ILOŚCI FILMÓW (DO 100 POZYCJI)
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = { viewModel.refresh() },
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                } else if (error != null) {
+                    Text(
+                        text = error ?: "Wystąpił błąd",
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(16.dp)
+                    )
+                } else if (movies.isEmpty()) {
+                    Text(
+                        text = "Brak filmów spełniających kryteria.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        contentPadding = PaddingValues(8.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(movies) { movie ->
+                            val cinemaBadge = if (categoryMode == SearchCategoryMode.NOW_PLAYING) {
+                                "Premiera: ${movie.releaseDate ?: "Brak daty"}"
+                            } else null
+
+                            MovieCard(
+                                title = movie.title,
+                                posterPath = movie.posterPath,
+                                releaseDateBadge = cinemaBadge,
+                                onClick = { onMovieClick(movie.id) }
+                            )
+                        }
                     }
                 }
             }
         }
     }
 
-    // MODAL BOTTOM SHEET - PANEL ZAAVANSOWANYCH FILTRÓW
+    // MODAL BOTTOM SHEET - PANEL ZAAWANSOWANYCH FILTRÓW
     if (showBottomSheet) {
         ModalBottomSheet(
             onDismissRequest = { showBottomSheet = false },
@@ -277,7 +319,6 @@ fun SearchScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Wizualizacja 10 gwiazdek
                 StarRatingVisualization(ratingRange = ratingRange)
 
                 Spacer(modifier = Modifier.height(8.dp))

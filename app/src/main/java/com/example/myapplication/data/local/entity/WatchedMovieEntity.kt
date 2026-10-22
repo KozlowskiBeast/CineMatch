@@ -11,5 +11,6 @@ data class WatchedMovieEntity(
     val posterPath: String?,
     val voteAverage: Double,
     val releaseDate: String?,
-    val timestamp: Long = System.currentTimeMillis() // Data obejrzenia / dodania
+    val userRating: Float? = null, // Moja własna ocena 1-10 (null = brak oceny)
+    val timestamp: Long = System.currentTimeMillis()
 )

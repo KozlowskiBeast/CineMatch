@@ -7,12 +7,20 @@ import com.example.myapplication.data.model.Genre
 import com.example.myapplication.data.model.Movie
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+enum class SearchCategoryMode {
+    POPULAR,
+    NOW_PLAYING // Premiery kinowe
+}
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
@@ -40,17 +48,24 @@ class SearchViewModel @Inject constructor(
     private val _isSearchActive = MutableStateFlow(false)
     val isSearchActive: StateFlow<Boolean> = _isSearchActive.asStateFlow()
 
+    private val _categoryMode = MutableStateFlow(SearchCategoryMode.POPULAR)
+    val categoryMode: StateFlow<SearchCategoryMode> = _categoryMode.asStateFlow()
+
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
     private var searchJob: Job? = null
+    private var pageOffset = 1
 
     init {
         fetchGenres()
-        fetchPopularMovies() // Domyślny stan - natychmiastowe pobranie popularnych filmów
+        fetchMoviesForCurrentMode()
     }
 
     private fun fetchGenres() {
@@ -64,19 +79,97 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    fun fetchPopularMovies() {
+    fun selectCategoryMode(mode: SearchCategoryMode) {
+        if (_categoryMode.value != mode) {
+            _categoryMode.value = mode
+            pageOffset = 1
+            fetchMoviesForCurrentMode()
+        }
+    }
+
+    private fun fetchMoviesForCurrentMode() {
         viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
             try {
-                val response = tmdbApi.getPopularMovies()
-                _movies.value = response.results
+                val movieList = when (_categoryMode.value) {
+                    SearchCategoryMode.POPULAR -> fetchUpTo100Movies { page ->
+                        tmdbApi.getPopularMovies(page = page)
+                    }
+                    SearchCategoryMode.NOW_PLAYING -> fetchUpTo100Movies { page ->
+                        tmdbApi.getNowPlayingMovies(page = page)
+                    }
+                }
+                _movies.value = movieList
             } catch (e: Exception) {
                 _error.value = "Błąd pobierania filmów: ${e.message}"
             } finally {
                 _isLoading.value = false
             }
         }
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            _error.value = null
+            try {
+                // Przy odświeżaniu (Pull-to-refresh) zmieniamy zestaw stron
+                pageOffset += 5
+                if (pageOffset > 20) pageOffset = 1
+
+                val newList = if (_searchQuery.value.isNotBlank()) {
+                    fetchUpTo100Movies(startPage = pageOffset) { page ->
+                        tmdbApi.searchMovies(query = _searchQuery.value, page = page)
+                    }
+                } else if (_selectedGenreIds.value.isNotEmpty() || _yearRange.value != (1990f..2026f) || _ratingRange.value != (0f..10f)) {
+                    val genreString = if (_selectedGenreIds.value.isNotEmpty()) _selectedGenreIds.value.joinToString(",") else null
+                    val startYearStr = "${_yearRange.value.start.toInt()}-01-01"
+                    val endYearStr = "${_yearRange.value.endInclusive.toInt()}-12-31"
+
+                    fetchUpTo100Movies(startPage = pageOffset) { page ->
+                        tmdbApi.discoverMovies(
+                            genreIds = genreString,
+                            releaseDateGte = startYearStr,
+                            releaseDateLte = endYearStr,
+                            voteAverageGte = _ratingRange.value.start,
+                            voteAverageLte = _ratingRange.value.endInclusive,
+                            page = page
+                        )
+                    }
+                } else when (_categoryMode.value) {
+                    SearchCategoryMode.POPULAR -> fetchUpTo100Movies(startPage = pageOffset) { page ->
+                        tmdbApi.getPopularMovies(page = page)
+                    }
+                    SearchCategoryMode.NOW_PLAYING -> fetchUpTo100Movies(startPage = pageOffset) { page ->
+                        tmdbApi.getNowPlayingMovies(page = page)
+                    }
+                }
+
+                _movies.value = newList.shuffled() // Losowo tasujemy dla uczucia odświeżenia
+            } catch (e: Exception) {
+                _error.value = "Błąd odświeżania: ${e.message}"
+            } finally {
+                _isRefreshing.value = false
+            }
+        }
+    }
+
+    private suspend fun fetchUpTo100Movies(
+        startPage: Int = 1,
+        fetchBlock: suspend (Int) -> com.example.myapplication.data.model.MovieResponse
+    ): List<Movie> = coroutineScope {
+        // Pobieramy 5 stron równolegle (5 * 20 = 100 filmów)
+        val deferreds = (startPage until startPage + 5).map { page ->
+            async {
+                try {
+                    fetchBlock(page).results
+                } catch (_: Exception) {
+                    emptyList<Movie>()
+                }
+            }
+        }
+        deferreds.awaitAll().flatten().distinctBy { it.id }
     }
 
     fun onSearchQueryChanged(query: String) {
@@ -86,16 +179,18 @@ class SearchViewModel @Inject constructor(
             if (_selectedGenreIds.value.isNotEmpty() || _yearRange.value != (1990f..2026f) || _ratingRange.value != (0f..10f)) {
                 applyFilters()
             } else {
-                fetchPopularMovies()
+                fetchMoviesForCurrentMode()
             }
         } else {
             searchJob = viewModelScope.launch {
-                delay(400) // Debounce dla płynnego wpisywania
+                delay(400)
                 _isLoading.value = true
                 _error.value = null
                 try {
-                    val response = tmdbApi.searchMovies(query)
-                    _movies.value = response.results
+                    val result = fetchUpTo100Movies { page ->
+                        tmdbApi.searchMovies(query = query, page = page)
+                    }
+                    _movies.value = result
                 } catch (e: Exception) {
                     _error.value = "Błąd wyszukiwania: ${e.message}"
                 } finally {
@@ -112,7 +207,7 @@ class SearchViewModel @Inject constructor(
             if (_selectedGenreIds.value.isNotEmpty() || _yearRange.value != (1990f..2026f) || _ratingRange.value != (0f..10f)) {
                 applyFilters()
             } else {
-                fetchPopularMovies()
+                fetchMoviesForCurrentMode()
             }
         }
     }
@@ -147,17 +242,17 @@ class SearchViewModel @Inject constructor(
                 val startYearStr = "${_yearRange.value.start.toInt()}-01-01"
                 val endYearStr = "${_yearRange.value.endInclusive.toInt()}-12-31"
 
-                val minRating = _ratingRange.value.start
-                val maxRating = _ratingRange.value.endInclusive
-
-                val response = tmdbApi.discoverMovies(
-                    genreIds = genreString,
-                    releaseDateGte = startYearStr,
-                    releaseDateLte = endYearStr,
-                    voteAverageGte = minRating,
-                    voteAverageLte = maxRating
-                )
-                _movies.value = response.results
+                val result = fetchUpTo100Movies { page ->
+                    tmdbApi.discoverMovies(
+                        genreIds = genreString,
+                        releaseDateGte = startYearStr,
+                        releaseDateLte = endYearStr,
+                        voteAverageGte = _ratingRange.value.start,
+                        voteAverageLte = _ratingRange.value.endInclusive,
+                        page = page
+                    )
+                }
+                _movies.value = result
             } catch (e: Exception) {
                 _error.value = "Błąd filtrowania filmów: ${e.message}"
             } finally {
@@ -170,7 +265,7 @@ class SearchViewModel @Inject constructor(
         _selectedGenreIds.value = emptySet()
         _yearRange.value = 1990f..2026f
         _ratingRange.value = 0f..10f
-        fetchPopularMovies()
+        fetchMoviesForCurrentMode()
     }
 
     fun getActiveFilterCount(): Int {
