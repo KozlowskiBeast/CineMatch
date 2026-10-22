@@ -10,32 +10,45 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.myapplication.ui.screens.HistoryScreen
-import com.example.myapplication.ui.screens.HomeScreen
-import com.example.myapplication.ui.screens.PreferencesScreen
+import com.example.myapplication.ui.screens.MatchScreen
+import com.example.myapplication.ui.screens.SearchScreen
+import com.example.myapplication.ui.screens.SettingsScreen
+import com.example.myapplication.ui.screens.SplashScreen
 
 @Composable
 fun AppNavigation() {
     val navController = rememberNavController()
+    var showSplash by rememberSaveable { mutableStateOf(true) }
 
-    Scaffold(
-        bottomBar = { BottomNavigationBar(navController) }
-    ) { innerPadding ->
-        NavHostContainer(navController = navController, innerPadding = innerPadding)
+    if (showSplash) {
+        SplashScreen(onNavigateToHome = {
+            showSplash = false
+        })
+    } else {
+        Scaffold(
+            bottomBar = { BottomNavigationBar(navController) }
+        ) { innerPadding ->
+            NavHostContainer(navController = navController, innerPadding = innerPadding)
+        }
     }
 }
 
 @Composable
 fun BottomNavigationBar(navController: NavHostController) {
     val items = listOf(
-        BottomNavItem.Home,
+        BottomNavItem.Search,
         BottomNavItem.History,
-        BottomNavItem.Preferences
+        BottomNavItem.Match,
+        BottomNavItem.Settings
     )
     
     NavigationBar {
@@ -65,17 +78,20 @@ fun BottomNavigationBar(navController: NavHostController) {
 fun NavHostContainer(navController: NavHostController, innerPadding: PaddingValues) {
     NavHost(
         navController = navController,
-        startDestination = BottomNavItem.Home.route,
+        startDestination = BottomNavItem.Search.route,
         modifier = Modifier.padding(innerPadding)
     ) {
-        composable(BottomNavItem.Home.route) {
-            HomeScreen()
+        composable(BottomNavItem.Search.route) {
+            SearchScreen()
         }
         composable(BottomNavItem.History.route) {
             HistoryScreen()
         }
-        composable(BottomNavItem.Preferences.route) {
-            PreferencesScreen()
+        composable(BottomNavItem.Match.route) {
+            MatchScreen()
+        }
+        composable(BottomNavItem.Settings.route) {
+            SettingsScreen()
         }
     }
 }
