@@ -42,11 +42,13 @@ class HistoryViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
     init {
-        // Automatyczne odświeżanie rekomendacji w tle, gdy zmieni się historia obejrzanych
         viewModelScope.launch {
             watchedMovies.collect { watched ->
                 if (_selectedTab.value == HistoryTab.RECOMMENDED) {
@@ -63,22 +65,71 @@ class HistoryViewModel @Inject constructor(
         }
     }
 
+    fun updateUserRating(movieId: Int, userRating: Float) {
+        viewModelScope.launch {
+            movieDao.updateWatchedMovieRating(movieId, userRating)
+            // Jeśli użytkownik jest w zakładce rekomendacji lub po zmianie oceny, odświeżamy polecenia
+            if (_selectedTab.value == HistoryTab.RECOMMENDED) {
+                fetchRecommendations(watchedMovies.value)
+            }
+        }
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            _error.value = null
+            try {
+                if (_selectedTab.value == HistoryTab.RECOMMENDED) {
+                    val watched = watchedMovies.value
+                    if (watched.isNotEmpty()) {
+                        fetchRecommendations(watched)
+                    } else {
+                        val response = tmdbApi.getPopularMovies(page = (1..5).random())
+                        _recommendedMovies.value = response.results.shuffled()
+                    }
+                }
+            } catch (e: Exception) {
+                _error.value = "Błąd odświeżania: ${e.message}"
+            } finally {
+                _isRefreshing.value = false
+            }
+        }
+    }
+
     fun fetchRecommendations(watched: List<WatchedMovieEntity>) {
         viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
             try {
                 if (watched.isEmpty()) {
-                    // Jeśli użytkownik nic nie obejrzał, pokazujemy popularne filmy
                     val response = tmdbApi.getPopularMovies()
                     _recommendedMovies.value = response.results
                 } else {
                     val watchedIds = watched.map { it.id }.toSet()
                     val aggregatedRecommendations = mutableListOf<Movie>()
 
-                    // Pobieramy rekomendacje dla 3 ostatnio obejrzanych filmów
-                    val sampleWatched = watched.take(3)
-                    for (movie in sampleWatched) {
+                    // ULEPSZONY ALGORYTM:
+                    // 1. Dajemy absolutny priorytet filmom ocenionym najwyżej (np. 8 - 10)
+                    val topRatedMovies = watched
+                        .filter { it.userRating != null && it.userRating >= 8.0f }
+                        .sortedByDescending { it.userRating }
+
+                    // 2. Jeśli brak ocen >= 8.0, bierzemy pozostałe ocenione pozycje
+                    val ratedMovies = if (topRatedMovies.isNotEmpty()) {
+                        topRatedMovies
+                    } else {
+                        watched.filter { it.userRating != null }.sortedByDescending { it.userRating }
+                    }
+
+                    // 3. Wybieramy próbkę najważniejszych filmów do wygenerowania rekomendacji
+                    val sampleMovies = if (ratedMovies.isNotEmpty()) {
+                        ratedMovies.take(4)
+                    } else {
+                        watched.take(3)
+                    }
+
+                    for (movie in sampleMovies) {
                         try {
                             val recs = tmdbApi.getRecommendationsForMovie(movie.id)
                             for (rec in recs.results) {
@@ -93,7 +144,7 @@ class HistoryViewModel @Inject constructor(
                         val popular = tmdbApi.getPopularMovies()
                         _recommendedMovies.value = popular.results.filter { it.id !in watchedIds }
                     } else {
-                        _recommendedMovies.value = aggregatedRecommendations
+                        _recommendedMovies.value = aggregatedRecommendations.shuffled()
                     }
                 }
             } catch (e: Exception) {

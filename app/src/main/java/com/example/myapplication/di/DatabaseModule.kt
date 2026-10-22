@@ -22,7 +22,9 @@ object DatabaseModule {
             context,
             MovieDatabase::class.java,
             "movie_recommender_db"
-        ).build()
+        )
+        .fallbackToDestructiveMigration()
+        .build()
     }
 
     @Provides

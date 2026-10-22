@@ -19,6 +19,9 @@ interface MovieDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWatchedMovie(movie: WatchedMovieEntity)
 
+    @Query("UPDATE watched_movies SET userRating = :userRating WHERE id = :movieId")
+    suspend fun updateWatchedMovieRating(movieId: Int, userRating: Float)
+
     @Delete
     suspend fun deleteWatchedMovie(movie: WatchedMovieEntity)
 
