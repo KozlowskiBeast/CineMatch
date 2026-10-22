@@ -22,6 +22,7 @@ import com.example.myapplication.ui.viewmodel.HomeViewModel
 
 @Composable
 fun HomeScreen(
+    onMovieClick: (Int) -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val movies by viewModel.movies.collectAsState()
@@ -50,7 +51,7 @@ fun HomeScreen(
                         title = movie.title,
                         posterPath = movie.posterPath,
                         onClick = {
-                            viewModel.markAsWatched(movie)
+                            onMovieClick(movie.id)
                         }
                     )
                 }
