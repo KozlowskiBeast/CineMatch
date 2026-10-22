@@ -34,8 +34,11 @@ import coil.compose.AsyncImage
 import com.example.myapplication.data.model.Movie
 import com.example.myapplication.ui.viewmodel.HomeViewModel
 
+import androidx.compose.foundation.clickable
+
 @Composable
 fun MatchScreen(
+    onMovieClick: (Int) -> Unit = {},
     // Na potrzeby dema pobierzemy listę filmów z HomeViewModel
     viewModel: HomeViewModel = hiltViewModel()
 ) {
@@ -57,7 +60,12 @@ fun MatchScreen(
         if (movies.isNotEmpty()) {
             // Wyświetlamy pierwszy z brzegu film jako karta do matchowania
             val topMovie = movies.first()
-            SwipeableMovieCard(movie = topMovie, onSwipeLeft = { /* Odrzucono */ }, onSwipeRight = { /* Zaakceptowano */ })
+            SwipeableMovieCard(
+                movie = topMovie,
+                onCardClick = { onMovieClick(topMovie.id) },
+                onSwipeLeft = { /* Odrzucono */ },
+                onSwipeRight = { /* Zaakceptowano */ }
+            )
         } else {
             Text("Pobieram filmy do parowania...")
         }
@@ -65,13 +73,19 @@ fun MatchScreen(
 }
 
 @Composable
-fun SwipeableMovieCard(movie: Movie, onSwipeLeft: () -> Unit, onSwipeRight: () -> Unit) {
+fun SwipeableMovieCard(
+    movie: Movie,
+    onCardClick: () -> Unit,
+    onSwipeLeft: () -> Unit,
+    onSwipeRight: () -> Unit
+) {
     val imageUrl = movie.posterPath?.let { "https://image.tmdb.org/t/p/w500$it" }
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(500.dp),
+            .height(500.dp)
+            .clickable { onCardClick() },
         shape = RoundedCornerShape(16.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
     ) {

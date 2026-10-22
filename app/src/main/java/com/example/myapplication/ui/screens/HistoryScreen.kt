@@ -21,6 +21,7 @@ import com.example.myapplication.ui.viewmodel.HistoryViewModel
 
 @Composable
 fun HistoryScreen(
+    onMovieClick: (Int) -> Unit = {},
     viewModel: HistoryViewModel = hiltViewModel()
 ) {
     val watchedMovies by viewModel.watchedMovies.collectAsState()
@@ -44,7 +45,7 @@ fun HistoryScreen(
                     MovieCard(
                         title = movie.title,
                         posterPath = movie.posterPath,
-                        onClick = { /* Możemy tutaj np. dodawać usuwanie filmu */ }
+                        onClick = { onMovieClick(movie.id) }
                     )
                 }
             }

@@ -9,17 +9,20 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.myapplication.ui.screens.HistoryScreen
 import com.example.myapplication.ui.screens.MatchScreen
+import com.example.myapplication.ui.screens.MovieDetailScreen
 import com.example.myapplication.ui.screens.SearchScreen
 import com.example.myapplication.ui.screens.SettingsScreen
 import com.example.myapplication.ui.screens.SplashScreen
@@ -29,13 +32,21 @@ fun AppNavigation() {
     val navController = rememberNavController()
     var showSplash by rememberSaveable { mutableStateOf(true) }
 
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+
     if (showSplash) {
         SplashScreen(onNavigateToHome = {
             showSplash = false
         })
     } else {
         Scaffold(
-            bottomBar = { BottomNavigationBar(navController) }
+            bottomBar = {
+                // Ukrywamy bottom bar jeśli jesteśmy na ekranie szczegółów
+                if (currentRoute?.startsWith("detail") != true) {
+                    BottomNavigationBar(navController)
+                }
+            }
         ) { innerPadding ->
             NavHostContainer(navController = navController, innerPadding = innerPadding)
         }
@@ -82,16 +93,32 @@ fun NavHostContainer(navController: NavHostController, innerPadding: PaddingValu
         modifier = Modifier.padding(innerPadding)
     ) {
         composable(BottomNavItem.Search.route) {
-            SearchScreen()
+            SearchScreen(onMovieClick = { movieId ->
+                navController.navigate("detail/$movieId")
+            })
         }
         composable(BottomNavItem.History.route) {
-            HistoryScreen()
+            HistoryScreen(onMovieClick = { movieId ->
+                navController.navigate("detail/$movieId")
+            })
         }
         composable(BottomNavItem.Match.route) {
-            MatchScreen()
+            MatchScreen(onMovieClick = { movieId ->
+                navController.navigate("detail/$movieId")
+            })
         }
         composable(BottomNavItem.Settings.route) {
             SettingsScreen()
+        }
+        composable(
+            route = "detail/{movieId}",
+            arguments = listOf(navArgument("movieId") { type = NavType.IntType })
+        ) { backStackEntry ->
+            val movieId = backStackEntry.arguments?.getInt("movieId") ?: 0
+            MovieDetailScreen(
+                movieId = movieId,
+                onBackClick = { navController.popBackStack() }
+            )
         }
     }
 }
