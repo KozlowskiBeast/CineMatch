@@ -1,0 +1,34 @@
+package com.example.myapplication.data.local.dao
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import com.example.myapplication.data.local.entity.FavoriteGenreEntity
+import com.example.myapplication.data.local.entity.WatchedMovieEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface MovieDao {
+
+    // --- Watched Movies ---
+    @Query("SELECT * FROM watched_movies ORDER BY timestamp DESC")
+    fun getWatchedMovies(): Flow<List<WatchedMovieEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertWatchedMovie(movie: WatchedMovieEntity)
+
+    @Delete
+    suspend fun deleteWatchedMovie(movie: WatchedMovieEntity)
+
+    // --- Favorite Genres ---
+    @Query("SELECT * FROM favorite_genres")
+    fun getFavoriteGenres(): Flow<List<FavoriteGenreEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFavoriteGenre(genre: FavoriteGenreEntity)
+
+    @Delete
+    suspend fun deleteFavoriteGenre(genre: FavoriteGenreEntity)
+}
