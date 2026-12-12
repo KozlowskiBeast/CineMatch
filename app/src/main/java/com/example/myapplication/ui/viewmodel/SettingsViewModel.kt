@@ -17,6 +17,7 @@ class SettingsViewModel @Inject constructor(
     @ApplicationContext context: Context,
     private val dao: MovieDao
 ) : ViewModel() {
+    val stats = dao.libraryStats()
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     fun clearMatches() {

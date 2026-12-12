@@ -2,6 +2,8 @@ package com.example.myapplication.data.local.dao
 
 import com.example.myapplication.data.model.MediaType
 import androidx.room.Dao
+import androidx.room.Transaction
+import com.example.myapplication.data.local.entity.WatchlistEntity
 import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -11,8 +13,38 @@ import com.example.myapplication.data.local.entity.MatchedMovieEntity
 import com.example.myapplication.data.local.entity.WatchedMovieEntity
 import kotlinx.coroutines.flow.Flow
 
+data class LibraryStats(val films: Int = 0, val series: Int = 0, val liked: Int = 0)
+
 @Dao
 interface MovieDao {
+    @Query("""
+        SELECT (SELECT COUNT(*) FROM watched_movies WHERE type = 'MOVIE') AS films,
+               (SELECT COUNT(*) FROM watched_movies WHERE type = 'TV') AS series,
+               (SELECT COUNT(*) FROM matched_movies WHERE matchType IN ('LIKE', 'SUPER_LIKE')) AS liked
+    """)
+    fun libraryStats(): Flow<LibraryStats>
+
+    @Query("SELECT * FROM watchlist ORDER BY addedAt DESC")
+    fun watchlist(): Flow<List<WatchlistEntity>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM watchlist WHERE type = :type AND id = :id)")
+    fun isSaved(type: MediaType, id: Int): Flow<Boolean>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun saveForLater(item: WatchlistEntity)
+
+    @Query("DELETE FROM watchlist WHERE type = :type AND id = :id")
+    suspend fun removeSaved(type: MediaType, id: Int)
+
+    @Transaction
+    suspend fun markWatched(movie: WatchedMovieEntity) {
+        insertWatchedMovie(movie)
+        removeSaved(movie.type, movie.id)
+    }
+
+    @Query("SELECT * FROM matched_movies WHERE matchType IN ('LIKE', 'SUPER_LIKE') ORDER BY timestamp DESC")
+    fun likedTitles(): Flow<List<MatchedMovieEntity>>
+
     @Query("DELETE FROM matched_movies")
     suspend fun clearMatches()
 

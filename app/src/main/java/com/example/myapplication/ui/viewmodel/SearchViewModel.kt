@@ -61,8 +61,6 @@ class SearchViewModel @Inject constructor(
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
-    private val _isSearchActive = MutableStateFlow(false)
-    val isSearchActive: StateFlow<Boolean> = _isSearchActive.asStateFlow()
 
     private val _categoryMode = MutableStateFlow(SearchCategoryMode.POPULAR)
     val categoryMode: StateFlow<SearchCategoryMode> = _categoryMode.asStateFlow()
@@ -147,10 +145,6 @@ class SearchViewModel @Inject constructor(
         load()
     }
 
-    fun toggleSearchActive() {
-        _isSearchActive.value = !_isSearchActive.value
-        if (!_isSearchActive.value && _searchQuery.value.isNotEmpty()) onSearchQueryChanged("")
-    }
 
     private val _genreError = MutableStateFlow<String?>(null)
     val genreError = _genreError.asStateFlow()

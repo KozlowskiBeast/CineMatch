@@ -58,8 +58,8 @@ fun AppNavigation(settings: com.example.myapplication.ui.viewmodel.SettingsViewM
 fun BottomNavigationBar(navController: NavHostController) {
     val items = listOf(
         BottomNavItem.Search,
-        BottomNavItem.History,
         BottomNavItem.Match,
+        BottomNavItem.History,
         BottomNavItem.Settings
     )
     
@@ -70,7 +70,7 @@ fun BottomNavigationBar(navController: NavHostController) {
         items.forEach { item ->
             NavigationBarItem(
                 icon = { Icon(imageVector = item.icon, contentDescription = item.title) },
-                label = { Text(text = item.title) },
+                label = { Text(text = item.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 selected = currentRoute == item.route,
                 onClick = {
                     navController.navigate(item.route) {

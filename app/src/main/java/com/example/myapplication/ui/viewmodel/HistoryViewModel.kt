@@ -17,6 +17,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 enum class HistoryTab {
+    SAVED,
+    LIKED,
     WATCHED,
     RECOMMENDED
 }
@@ -34,7 +36,16 @@ class HistoryViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
-    private val _selectedTab = MutableStateFlow(HistoryTab.WATCHED)
+    val saved = movieDao.watchlist()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val liked = movieDao.likedTitles()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun removeSaved(item: com.example.myapplication.data.local.entity.WatchlistEntity) {
+        viewModelScope.launch { movieDao.removeSaved(item.type, item.id) }
+    }
+
+    private val _selectedTab = MutableStateFlow(HistoryTab.SAVED)
     val selectedTab: StateFlow<HistoryTab> = _selectedTab.asStateFlow()
 
     private val _recommendedMovies = MutableStateFlow<List<Movie>>(emptyList())
