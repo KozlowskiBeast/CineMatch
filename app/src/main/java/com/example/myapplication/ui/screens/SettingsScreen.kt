@@ -40,6 +40,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.myapplication.data.local.dao.LibraryStats
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,14 +73,14 @@ fun SettingsScreen(
     val username by viewModel.username.collectAsState()
     val avatarUri by viewModel.avatarUri.collectAsState()
 
-    var showEditProfileDialog by remember { mutableStateOf(false) }
-    var confirmClear by remember { mutableStateOf(false) }
+    var showEditProfileDialog by rememberSaveable { mutableStateOf(false) }
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("Wyczyścić historię Match?") },
-            text = { Text("Usuniesz wszystkie decyzje Match. Historia oglądania i oceny pozostaną bez zmian.") },
+            text = { Text("Usuniesz polubienia i odrzucenia z Match. Historia oglądania i oceny pozostaną bez zmian.") },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.clearMatches()
@@ -92,8 +94,8 @@ fun SettingsScreen(
     }
 
     if (showEditProfileDialog) {
-        var pendingAvatar by remember { mutableStateOf<Uri?>(null) }
-        var tempName by remember { mutableStateOf(username) }
+        var pendingAvatar by rememberSaveable { mutableStateOf<Uri?>(null) }
+        var tempName by rememberSaveable { mutableStateOf(username) }
         val launcher = rememberLauncherForActivityResult(contract = ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) {
                 pendingAvatar = uri
@@ -144,14 +146,21 @@ fun SettingsScreen(
         )
     }
 
-    Scaffold { paddingValues ->
+    val stats by viewModel.stats.collectAsState(initial = LibraryStats())
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Scaffold(contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
         ) {
-            // Profil Użytkownika
+            Text(
+                "Profil",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 16.dp, top = 16.dp)
+            )
             Spacer(modifier = Modifier.height(16.dp))
             ProfileCard(
                 username = username,
@@ -161,75 +170,99 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Sekcja: Preferencje VOD
-            Text(
-                "Preferencje zapisują się na urządzeniu. Na razie nie zmieniają wyników wyszukiwania.",
-                modifier = Modifier.padding(horizontal = 16.dp),
-                style = MaterialTheme.typography.bodySmall
-            )
-            SettingsSectionHeader(title = "Dostawcy VOD (Platformy)")
-            SettingsSwitchItem(
-                icon = Icons.Default.SmartDisplay,
-                title = "Netflix",
-                checked = netflixEnabled,
-                onCheckedChange = { viewModel.setNetflix(it) }
-            )
-            SettingsSwitchItem(
-                icon = Icons.Default.SmartDisplay,
-                title = "HBO Max / Max",
-                checked = hboEnabled,
-                onCheckedChange = { viewModel.setHbo(it) }
-            )
-            SettingsSwitchItem(
-                icon = Icons.Default.SmartDisplay,
-                title = "Disney+",
-                checked = disneyEnabled,
-                onCheckedChange = { viewModel.setDisney(it) }
-            )
-            SettingsSwitchItem(
-                icon = Icons.Default.SmartDisplay,
-                title = "Amazon Prime",
-                checked = primeEnabled,
-                onCheckedChange = { viewModel.setPrime(it) }
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Sekcja: Filtry
-            SettingsSectionHeader(title = "Preferencje treści")
-            SettingsSwitchItem(
-                icon = Icons.Default.Warning,
-                title = "Filtruj przemoc / brutalność",
-                checked = filterViolence,
-                onCheckedChange = { viewModel.setFilterViolence(it) }
-            )
-            SettingsSwitchItem(
-                icon = Icons.Default.VisibilityOff,
-                title = "Filtruj treści seksualne",
-                checked = filterSexual,
-                onCheckedChange = { viewModel.setFilterSexual(it) }
-            )
-            SettingsSwitchItem(
-                icon = Icons.Default.Psychology,
-                title = "Filtruj filmy psychologiczne / ciężkie",
-                checked = filterPsychological,
-                onCheckedChange = { viewModel.setFilterPsychological(it) }
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Sekcja: Aplikacja
-            SettingsSectionHeader(title = "Aplikacja")
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly
+            ) {
+                listOf("Filmy" to stats.films, "Seriale" to stats.series, "Polubione" to stats.liked).forEach { (name, count) ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            count.toString(),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(name, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            SettingsSectionHeader(title = "Ustawienia")
             SettingsSwitchItem(
                 icon = Icons.Default.Palette,
                 title = "Ciemny motyw",
                 checked = isDarkTheme,
-                onCheckedChange = { viewModel.setDarkTheme(it) }
+                onCheckedChange = viewModel::setDarkTheme
             )
             SettingsClickableItem(
+                icon = Icons.Default.SmartDisplay,
+                title = "Platformy i treści",
+                subtitle = if (expanded) "Zwiń preferencje" else "Wybierz serwisy i preferencje",
+                onClick = { expanded = !expanded }
+            )
+            if (expanded) {
+                // Sekcja: Preferencje VOD
+                Text(
+                    "Preferencje zapisują się na urządzeniu. Na razie nie zmieniają wyników wyszukiwania.",
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                SettingsSectionHeader(title = "Platformy streamingowe")
+                SettingsSwitchItem(
+                    icon = Icons.Default.SmartDisplay,
+                    title = "Netflix",
+                    checked = netflixEnabled,
+                    onCheckedChange = { viewModel.setNetflix(it) }
+                )
+                SettingsSwitchItem(
+                    icon = Icons.Default.SmartDisplay,
+                    title = "HBO Max",
+                    checked = hboEnabled,
+                    onCheckedChange = { viewModel.setHbo(it) }
+                )
+                SettingsSwitchItem(
+                    icon = Icons.Default.SmartDisplay,
+                    title = "Disney+",
+                    checked = disneyEnabled,
+                    onCheckedChange = { viewModel.setDisney(it) }
+                )
+                SettingsSwitchItem(
+                    icon = Icons.Default.SmartDisplay,
+                    title = "Prime Video",
+                    checked = primeEnabled,
+                    onCheckedChange = { viewModel.setPrime(it) }
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // Sekcja: Filtry
+                SettingsSectionHeader(title = "Preferencje treści")
+                SettingsSwitchItem(
+                    icon = Icons.Default.Warning,
+                    title = "Filtruj przemoc / brutalność",
+                    checked = filterViolence,
+                    onCheckedChange = { viewModel.setFilterViolence(it) }
+                )
+                SettingsSwitchItem(
+                    icon = Icons.Default.VisibilityOff,
+                    title = "Filtruj treści seksualne",
+                    checked = filterSexual,
+                    onCheckedChange = { viewModel.setFilterSexual(it) }
+                )
+                SettingsSwitchItem(
+                    icon = Icons.Default.Psychology,
+                    title = "Filtruj filmy psychologiczne / ciężkie",
+                    checked = filterPsychological,
+                    onCheckedChange = { viewModel.setFilterPsychological(it) }
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+            }
+            SettingsClickableItem(
                 icon = Icons.Default.Delete,
-                title = "Wyczyść historię Matchów",
-                subtitle = "Resetuje twoje swipy (prawo/lewo)",
+                title = "Wyczyść decyzje Match",
+                subtitle = "Usuwa polubienia i odrzucenia",
                 iconTint = MaterialTheme.colorScheme.error,
                 onClick = { confirmClear = true }
             )

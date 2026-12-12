@@ -69,6 +69,17 @@ object DatabaseModule {
                 db.execSQL("ALTER TABLE matched_v4 RENAME TO matched_movies")
             }
         })
+        .addMigrations(object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE watchlist (
+                        type TEXT NOT NULL, id INTEGER NOT NULL, title TEXT NOT NULL,
+                        posterPath TEXT, year TEXT, addedAt INTEGER NOT NULL,
+                        PRIMARY KEY(type, id)
+                    )
+                """.trimIndent())
+            }
+        })
         .build()
     }
 

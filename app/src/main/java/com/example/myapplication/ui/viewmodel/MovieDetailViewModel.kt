@@ -2,6 +2,7 @@ package com.example.myapplication.ui.viewmodel
 
 import com.example.myapplication.data.model.MediaType
 import androidx.lifecycle.ViewModel
+import com.example.myapplication.data.local.entity.WatchlistEntity
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.data.api.TmdbApi
 import com.example.myapplication.data.local.dao.MovieDao
@@ -78,9 +79,23 @@ class MovieDetailViewModel @Inject constructor(
         }
     }
 
+    fun isSaved(type: MediaType, id: Int) = movieDao.isSaved(type, id)
+
+    fun setSaved(details: MovieDetails, type: MediaType, saved: Boolean) {
+        viewModelScope.launch {
+            if (saved) {
+                movieDao.saveForLater(
+                    WatchlistEntity(type, details.id, details.title, details.posterPath, details.releaseDate?.take(4))
+                )
+            } else {
+                movieDao.removeSaved(type, details.id)
+            }
+        }
+    }
+
     fun markAsWatched(movieDetails: MovieDetails, type: MediaType) {
         viewModelScope.launch {
-            movieDao.insertWatchedMovie(
+            movieDao.markWatched(
                 WatchedMovieEntity(
                     id = movieDetails.id,
                     type = type,

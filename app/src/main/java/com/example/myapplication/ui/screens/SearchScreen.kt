@@ -47,6 +47,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.example.myapplication.data.model.MediaType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,7 +78,6 @@ fun SearchScreen(
     val yearRange by viewModel.yearRange.collectAsState()
     val ratingRange by viewModel.ratingRange.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
-    val isSearchActive by viewModel.isSearchActive.collectAsState()
     val categoryMode by viewModel.categoryMode.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
@@ -86,7 +86,7 @@ fun SearchScreen(
     val appending by viewModel.appending.collectAsState()
     val genreError by viewModel.genreError.collectAsState()
 
-    var showBottomSheet by remember { mutableStateOf(false) }
+    var showBottomSheet by rememberSaveable { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
@@ -95,42 +95,28 @@ fun SearchScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
 
-        // GŁÓWNY NAGŁÓWEK / IKONA LUPY I POLE WYSZUKIWANIA
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            if (!isSearchActive) {
-                Text(
-                    text = "Odkrywaj",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                IconButton(onClick = { viewModel.toggleSearchActive() }) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Otwórz wyszukiwarkę",
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-            } else {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { viewModel.onSearchQueryChanged(it) },
-                    placeholder = { Text("Wpisz tytuł…") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    trailingIcon = {
-                        IconButton(onClick = { viewModel.toggleSearchActive() }) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Zamknij szukanie")
-                        }
+        Text(
+            "Odkrywaj",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
+        )
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = viewModel::onSearchQueryChanged,
+            placeholder = { Text("Szukaj filmu lub serialu") },
+            leadingIcon = { Icon(Icons.Default.Search, null) },
+            singleLine = true,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
+                        Icon(Icons.Default.Close, "Wyczyść wyszukiwanie")
                     }
-                )
+                }
             }
-        }
+        )
 
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -217,7 +203,7 @@ fun SearchScreen(
                     )
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
+                        columns = GridCells.Adaptive(148.dp),
                         contentPadding = PaddingValues(8.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {

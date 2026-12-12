@@ -28,6 +28,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import com.example.myapplication.data.model.MediaType
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -73,12 +75,18 @@ fun MatchScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "Znajdź Match!",
+            text = "Match",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 16.dp)
         )
 
+        Text(
+            "W lewo odrzucasz, w prawo lubisz. Dotknij karty, by zobaczyć szczegóły.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
         if (isLoading) {
             Text("Pobieram filmy i seriale…")
         } else if (error != null) {
@@ -86,7 +94,7 @@ fun MatchScreen(
             androidx.compose.material3.Button(onClick = viewModel::loadMovies) { Text("Spróbuj ponownie") }
         } else if (movies.isNotEmpty()) {
             // Wyświetlamy tylko pierwszą kartę na wierzchu, pod spodem ewentualnie drugą
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val topMovie = movies.first()
                 androidx.compose.runtime.key(topMovie.key) {
                     SwipeableMovieCard(
@@ -157,12 +165,12 @@ fun SwipeableMovieCard(
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.widthIn(max = 420.dp).fillMaxSize()
     ) {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(500.dp)
+                    .weight(1f)
                     .offset { IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt()) }
                     .graphicsLayer(
                         rotationZ = offsetX.value / 60f
@@ -196,7 +204,7 @@ fun SwipeableMovieCard(
                 shape = RoundedCornerShape(16.dp),
                 elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
             ) {
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     AsyncImage(
                         model = imageUrl,
                         contentDescription = movie.title,
@@ -209,7 +217,7 @@ fun SwipeableMovieCard(
                             .fillMaxWidth()
                             .height(150.dp)
                             .align(Alignment.BottomCenter)
-                            .background(Color.Black.copy(alpha = 0.5f))
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.94f))))
                     )
 
                     Column(
@@ -224,7 +232,7 @@ fun SwipeableMovieCard(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Ocena: ${movie.voteAverage}/10",
+                            text = "★ %.1f / 10".format(movie.voteAverage),
                             color = Color.White,
                             style = MaterialTheme.typography.bodyMedium
                         )
@@ -247,16 +255,16 @@ fun SwipeableMovieCard(
 
                 FloatingActionButton(
                     onClick = { swipeUp { onSuperLike() } },
-                    containerColor = Color(0xFF03A9F4) // Niebieski dla super like
+                    containerColor = Color(0xFF315ABA) // Niebieski dla super like
                 ) {
                     Icon(imageVector = Icons.Default.Star, contentDescription = "Super Like", tint = Color.White)
                 }
 
                 FloatingActionButton(
                     onClick = { swipe(1) { onSwipeRight() } },
-                    containerColor = Color(0xFF4CAF50) // Zielony
+                    containerColor = Color(0xFF087453) // Zielony
                 ) {
-                    Icon(imageVector = Icons.Default.Favorite, contentDescription = "Match", tint = Color.White)
+                    Icon(imageVector = Icons.Default.Favorite, contentDescription = "Polub", tint = Color.White)
                 }
             }
         }

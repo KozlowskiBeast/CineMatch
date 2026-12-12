@@ -69,6 +69,7 @@ fun MovieDetailScreen(
     val error by viewModel.error.collectAsState()
 
     val isAddedToWatched by remember(movieId, type) { viewModel.isWatched(movieId, type) }.collectAsState(false)
+    val saved by remember(movieId, type) { viewModel.isSaved(type, movieId) }.collectAsState(false)
     val providerError by viewModel.providerError.collectAsState()
 
     LaunchedEffect(movieId, type) {
@@ -190,6 +191,16 @@ fun MovieDetailScreen(
                             )
                             Text((listOf("Serial") + summary).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
                             Spacer(modifier = Modifier.height(12.dp))
+                        }
+
+                        if (!isAddedToWatched) {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { viewModel.setSaved(details, type, !saved) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (saved) "Usuń z listy do obejrzenia" else "+ Do obejrzenia")
+                            }
+                            Spacer(Modifier.height(12.dp))
                         }
 
                         // 3. GATUNKI

@@ -40,6 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.example.myapplication.data.model.MediaType
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -80,42 +81,78 @@ fun HistoryScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
 
-        // NAGŁÓWEK EKRANU
+        val saved by viewModel.saved.collectAsState()
+        val liked by viewModel.liked.collectAsState()
         Text(
-            text = "Ostatnie & Rekomendacje",
+            "Biblioteka",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp)
+            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
         )
-
-        // CHIPY PRZEŁĄCZANIA KATEGORII ("Obejrzane" vs "Proponowane")
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+        androidx.compose.foundation.lazy.LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilterChip(
-                selected = selectedTab == HistoryTab.WATCHED,
-                onClick = { viewModel.selectTab(HistoryTab.WATCHED) },
-                label = { Text("Obejrzane (${watchedMovies.size})") },
-                modifier = Modifier.padding(end = 8.dp)
+            val sections = listOf(
+                HistoryTab.SAVED to "Do obejrzenia (${saved.size})",
+                HistoryTab.WATCHED to "Obejrzane (${watchedMovies.size})",
+                HistoryTab.LIKED to "Polubione (${liked.size})",
+                HistoryTab.RECOMMENDED to "Dla Ciebie"
             )
-
-            FilterChip(
-                selected = selectedTab == HistoryTab.RECOMMENDED,
-                onClick = { viewModel.selectTab(HistoryTab.RECOMMENDED) },
-                label = { Text("Proponowane") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = "Proponowane",
-                        modifier = Modifier.size(18.dp)
+            sections.forEach { (tab, label) ->
+                item {
+                    FilterChip(
+                        selected = selectedTab == tab,
+                        onClick = { viewModel.selectTab(tab) },
+                        label = { Text(label) }
                     )
                 }
-            )
+            }
         }
-
-        // PULL-TO-REFRESH WIZUALIZACJA ODŚWIEŻANIA ZAWARTOSCI
+        if (selectedTab == HistoryTab.SAVED || selectedTab == HistoryTab.LIKED) {
+            val showSaved = selectedTab == HistoryTab.SAVED
+            if (if (showSaved) saved.isEmpty() else liked.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        if (showSaved) "Otwórz szczegóły filmu lub serialu i wybierz „+ Do obejrzenia”."
+                        else "Polub tytuł w Match, aby zobaczyć go tutaj.",
+                        modifier = Modifier.padding(32.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                androidx.compose.runtime.key(selectedTab) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(148.dp),
+                        contentPadding = PaddingValues(8.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        if (showSaved) {
+                            items(saved, key = { "${it.type}/${it.id}" }) { item ->
+                                MovieCard(
+                                    title = item.title,
+                                    posterPath = item.posterPath,
+                                    releaseDateBadge = listOfNotNull(item.type.label, item.year).joinToString(" · "),
+                                    onClick = { onMovieClick(item.id, item.type) },
+                                    onRemove = { viewModel.removeSaved(item) }
+                                )
+                            }
+                        } else {
+                            items(liked, key = { "${it.type}/${it.id}" }) { item ->
+                                MovieCard(
+                                    title = item.title,
+                                    posterPath = item.posterPath,
+                                    releaseDateBadge = item.type.label + if (item.matchType == "SUPER_LIKE") " · ★" else "",
+                                    onClick = { onMovieClick(item.id, item.type) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            return@Column
+        }
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { viewModel.refresh() },
@@ -134,7 +171,7 @@ fun HistoryScreen(
                         )
                     } else {
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
+                            columns = GridCells.Adaptive(148.dp),
                             contentPadding = PaddingValues(8.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
@@ -164,7 +201,7 @@ fun HistoryScreen(
                         )
                     } else {
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
+                            columns = GridCells.Adaptive(148.dp),
                             contentPadding = PaddingValues(8.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
@@ -209,7 +246,7 @@ fun WatchedMovieCard(
 
     Card(
         modifier = modifier
-            .width(150.dp)
+            .fillMaxWidth()
             .padding(8.dp)
             .clickable { onClick() },
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
@@ -224,7 +261,7 @@ fun WatchedMovieCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(210.dp)
+                            .aspectRatio(2f / 3f)
                             .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
                     )
 
@@ -235,7 +272,7 @@ fun WatchedMovieCard(
                             .fillMaxWidth()
                             .background(Color.Black.copy(alpha = 0.75f))
                             .clickable { onRateClick() }
-                            .padding(vertical = 4.dp, horizontal = 6.dp)
+                            .padding(vertical = 14.dp, horizontal = 6.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

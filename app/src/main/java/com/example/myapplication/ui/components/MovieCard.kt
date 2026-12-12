@@ -1,28 +1,20 @@
 package com.example.myapplication.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkRemove
+import androidx.compose.material.icons.filled.LocalMovies
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 
 @Composable
@@ -31,60 +23,59 @@ fun MovieCard(
     posterPath: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    releaseDateBadge: String? = null
+    releaseDateBadge: String? = null,
+    onRemove: (() -> Unit)? = null
 ) {
-    val imageUrl = posterPath?.let { "https://image.tmdb.org/t/p/w500$it" }
-
+    val colors = MaterialTheme.colorScheme
     Card(
-        modifier = modifier
-            .width(150.dp)
-            .padding(8.dp)
-            .clickable { onClick() },
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-        shape = RoundedCornerShape(12.dp)
+        onClick = onClick,
+        modifier = modifier.padding(8.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)
     ) {
-        Column {
-            Box {
-                AsyncImage(
-                    model = imageUrl,
-                    contentDescription = title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(220.dp)
-                        .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                )
-
-                // BANNEREK/PLAKIETKA Z DATĄ PREMIERY KINOWEJ
-                if (!releaseDateBadge.isNull_orEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .background(Color(0xD9E53935)) // Czerwony kinowy
-                            .padding(vertical = 4.dp, horizontal = 6.dp)
-                    ) {
-                        Text(
-                            text = releaseDateBadge!!,
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            modifier = Modifier.align(Alignment.Center)
-                        )
-                    }
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(colors.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.LocalMovies, null, Modifier.size(44.dp), tint = colors.outline)
+            AsyncImage(
+                model = posterPath?.let { "https://image.tmdb.org/t/p/w500$it" },
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (onRemove != null) {
+                FilledIconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = Color.Black.copy(alpha = 0.78f),
+                        contentColor = Color.White
+                    )
+                ) {
+                    Icon(Icons.Default.BookmarkRemove, "Usuń z listy: $title")
                 }
             }
-
+        }
+        Column(Modifier.padding(12.dp)) {
+            if (!releaseDateBadge.isNullOrBlank()) {
+                Text(
+                    releaseDateBadge,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
+            }
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                minLines = 2,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(8.dp)
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
-
-private fun String?.isNull_orEmpty(): Boolean = this == null || this.isBlank()
