@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -67,7 +66,8 @@ fun MovieDetailScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
 
-    var isAddedToWatched by remember { mutableStateOf(false) }
+    val isAddedToWatched by remember(movieId) { viewModel.isWatched(movieId) }.collectAsState(false)
+    val providerError by viewModel.providerError.collectAsState()
 
     LaunchedEffect(movieId) {
         viewModel.loadMovieDetails(movieId)
@@ -96,13 +96,9 @@ fun MovieDetailScreen(
             if (isLoading) {
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
             } else if (error != null) {
-                Text(
-                    text = error ?: "Błąd",
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(16.dp)
-                )
+                Button(onClick = { viewModel.loadMovieDetails(movieId) }, modifier = Modifier.align(Alignment.Center)) {
+                    Text("$error Spróbuj ponownie")
+                }
             } else if (movieDetails != null) {
                 val details = movieDetails!!
                 val backdropUrl = details.backdropPath?.let { "https://image.tmdb.org/t/p/w780$it" }
@@ -181,10 +177,7 @@ fun MovieDetailScreen(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 genreList.forEach { genre ->
-                                    AssistChip(
-                                        onClick = { },
-                                        label = { Text(genre.name) }
-                                    )
+                                    Text(genre.name, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -214,7 +207,11 @@ fun MovieDetailScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        if (watchProviders.isNotEmpty()) {
+                        if (providerError != null) {
+                            androidx.compose.material3.TextButton(onClick = { viewModel.loadMovieDetails(movieId) }) {
+                                Text("$providerError Spróbuj ponownie")
+                            }
+                        } else if (watchProviders.isNotEmpty()) {
                             LazyRow(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier.fillMaxWidth()
@@ -237,7 +234,7 @@ fun MovieDetailScreen(
                         Button(
                             onClick = {
                                 viewModel.markAsWatched(details)
-                                isAddedToWatched = true
+
                             },
                             enabled = !isAddedToWatched,
                             modifier = Modifier

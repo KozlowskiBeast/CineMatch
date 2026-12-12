@@ -32,6 +32,11 @@ class MovieDetailViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    fun isWatched(id: Int) = movieDao.isWatched(id)
+
+    private val _providerError = MutableStateFlow<String?>(null)
+    val providerError = _providerError.asStateFlow()
+
     fun loadMovieDetails(movieId: Int) {
         viewModelScope.launch {
             _isLoading.value = true
@@ -42,6 +47,7 @@ class MovieDetailViewModel @Inject constructor(
                 _movieDetails.value = details
 
                 // Pobieranie platform streamingowych (Watch Providers) dla Polski (PL)
+                _providerError.value = null
                 val providersResponse = tmdbApi.getWatchProviders(movieId)
                 val plProviders = providersResponse.results?.get("PL")
                 val combined = mutableListOf<WatchProvider>()
@@ -63,7 +69,8 @@ class MovieDetailViewModel @Inject constructor(
                 }
                 _watchProviders.value = combined
             } catch (e: Exception) {
-                _error.value = "Nie udało się pobrać szczegółów filmu: ${e.message}"
+                if (_movieDetails.value?.id == movieId) _providerError.value = e.movieError()
+                else _error.value = e.movieError()
             } finally {
                 _isLoading.value = false
             }

@@ -81,6 +81,9 @@ fun SearchScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val error by viewModel.error.collectAsState()
+    val hasMore by viewModel.hasMore.collectAsState()
+    val appending by viewModel.appending.collectAsState()
+    val genreError by viewModel.genreError.collectAsState()
 
     var showBottomSheet by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -166,7 +169,7 @@ fun SearchScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             OutlinedButton(
-                onClick = { showBottomSheet = true },
+                onClick = { viewModel.openFilters(); showBottomSheet = true },
                 shape = RoundedCornerShape(12.dp)
             ) {
                 BadgedBox(
@@ -193,7 +196,6 @@ fun SearchScreen(
             }
         }
 
-        // PULL-TO-REFRESH BOX Z SIATKĄ DOWOLNEJ ILOŚCI FILMÓW (DO 100 POZYCJI)
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { viewModel.refresh() },
@@ -204,14 +206,10 @@ fun SearchScreen(
                     CircularProgressIndicator(
                         modifier = Modifier.align(Alignment.Center)
                     )
-                } else if (error != null) {
-                    Text(
-                        text = error ?: "Wystąpił błąd",
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(16.dp)
-                    )
+                } else if (error != null && movies.isEmpty()) {
+                    Button(onClick = viewModel::refresh, modifier = Modifier.align(Alignment.Center)) {
+                        Text("$error Spróbuj ponownie")
+                    }
                 } else if (movies.isEmpty()) {
                     Text(
                         text = "Brak filmów spełniających kryteria.",
@@ -224,8 +222,8 @@ fun SearchScreen(
                         contentPadding = PaddingValues(8.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(movies) { movie ->
-                            val cinemaBadge = if (categoryMode == SearchCategoryMode.NOW_PLAYING) {
+                        items(movies, key = { it.id }) { movie ->
+                            val cinemaBadge = if (searchQuery.isBlank() && categoryMode == SearchCategoryMode.NOW_PLAYING) {
                                 "Premiera: ${movie.releaseDate ?: "Brak daty"}"
                             } else null
 
@@ -236,6 +234,17 @@ fun SearchScreen(
                                 onClick = { onMovieClick(movie.id) }
                             )
                         }
+                        if (hasMore || error != null) {
+                            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                                TextButton(
+                                    enabled = !appending && !isRefreshing,
+                                    onClick = { if (hasMore) viewModel.loadMore() else viewModel.refresh() }
+                                ) {
+                                    Text(error?.let { "$it Spróbuj ponownie" }
+                                        ?: if (appending) "Ładowanie…" else "Pokaż więcej")
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -245,7 +254,10 @@ fun SearchScreen(
     // MODAL BOTTOM SHEET - PANEL ZAAWANSOWANYCH FILTRÓW
     if (showBottomSheet) {
         ModalBottomSheet(
-            onDismissRequest = { showBottomSheet = false },
+            onDismissRequest = {
+                viewModel.dismissFilters()
+                showBottomSheet = false
+            },
             sheetState = sheetState
         ) {
             Column(
@@ -264,7 +276,7 @@ fun SearchScreen(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
-                    TextButton(onClick = { viewModel.resetFilters() }) {
+                    TextButton(onClick = viewModel::clearDraft) {
                         Text("Resetuj")
                     }
                 }
@@ -278,6 +290,9 @@ fun SearchScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.height(8.dp))
+                if (genreError != null) {
+                    TextButton(onClick = viewModel::fetchGenres) { Text("$genreError Ponów pobieranie gatunków") }
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -305,8 +320,8 @@ fun SearchScreen(
                 RangeSlider(
                     value = yearRange,
                     onValueChange = { viewModel.updateYearRange(it) },
-                    valueRange = 1990f..2026f,
-                    steps = 35
+                    valueRange = viewModel.years,
+                    steps = viewModel.years.endInclusive.toInt() - 1991
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))

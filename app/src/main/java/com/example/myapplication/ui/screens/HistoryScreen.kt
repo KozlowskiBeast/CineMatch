@@ -152,13 +152,9 @@ fun HistoryScreen(
                     if (isLoading) {
                         CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                     } else if (error != null) {
-                        Text(
-                            text = error ?: "Błąd",
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(16.dp)
-                        )
+                        Button(onClick = viewModel::refresh, modifier = Modifier.align(Alignment.Center)) {
+                            Text("$error Spróbuj ponownie")
+                        }
                     } else if (recommendedMovies.isEmpty()) {
                         Text(
                             text = "Brak propozycji w tej chwili.",

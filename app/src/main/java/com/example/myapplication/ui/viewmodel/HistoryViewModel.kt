@@ -68,38 +68,23 @@ class HistoryViewModel @Inject constructor(
     fun updateUserRating(movieId: Int, userRating: Float) {
         viewModelScope.launch {
             movieDao.updateWatchedMovieRating(movieId, userRating)
-            // Jeśli użytkownik jest w zakładce rekomendacji lub po zmianie oceny, odświeżamy polecenia
-            if (_selectedTab.value == HistoryTab.RECOMMENDED) {
-                fetchRecommendations(watchedMovies.value)
-            }
+
         }
     }
+
+    private var request: kotlinx.coroutines.Job? = null
 
     fun refresh() {
-        viewModelScope.launch {
-            _isRefreshing.value = true
-            _error.value = null
-            try {
-                if (_selectedTab.value == HistoryTab.RECOMMENDED) {
-                    val watched = watchedMovies.value
-                    if (watched.isNotEmpty()) {
-                        fetchRecommendations(watched)
-                    } else {
-                        val response = tmdbApi.getPopularMovies(page = (1..5).random())
-                        _recommendedMovies.value = response.results.shuffled()
-                    }
-                }
-            } catch (e: Exception) {
-                _error.value = "Błąd odświeżania: ${e.message}"
-            } finally {
-                _isRefreshing.value = false
-            }
+        if (_selectedTab.value == HistoryTab.RECOMMENDED) {
+            fetchRecommendations(watchedMovies.value, refreshing = true)
         }
     }
 
-    fun fetchRecommendations(watched: List<WatchedMovieEntity>) {
-        viewModelScope.launch {
-            _isLoading.value = true
+    private fun fetchRecommendations(watched: List<WatchedMovieEntity>, refreshing: Boolean = false) {
+        request?.cancel()
+        request = viewModelScope.launch {
+            _isRefreshing.value = refreshing
+            _isLoading.value = !refreshing
             _error.value = null
             try {
                 if (watched.isEmpty()) {
@@ -137,7 +122,7 @@ class HistoryViewModel @Inject constructor(
                                     aggregatedRecommendations.add(rec)
                                 }
                             }
-                        } catch (_: Exception) { }
+                        } catch (e: Exception) { e.movieError() }
                     }
 
                     if (aggregatedRecommendations.isEmpty()) {
@@ -148,9 +133,12 @@ class HistoryViewModel @Inject constructor(
                     }
                 }
             } catch (e: Exception) {
-                _error.value = "Nie udało się pobrać rekomendacji: ${e.message}"
+                _error.value = e.movieError()
             } finally {
-                _isLoading.value = false
+                if (kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]?.isActive == true) {
+                    _isLoading.value = false
+                    _isRefreshing.value = false
+                }
             }
         }
     }

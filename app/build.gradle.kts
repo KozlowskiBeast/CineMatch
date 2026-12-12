@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +7,12 @@ plugins {
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.ksp)
 }
+
+val localConfig = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+val tmdbKey = providers.environmentVariable("TMDB_API_KEY")
+    .orElse(localConfig.getProperty("TMDB_API_KEY", ""))
 
 android {
     namespace = "com.example.myapplication"
@@ -14,6 +22,7 @@ android {
         applicationId = "com.example.myapplication"
         minSdk = 24
         targetSdk = 35
+        buildConfigField("String", "TMDB_API_KEY", "\"${tmdbKey.get()}\"")
         versionCode = 1
         versionName = "1.0"
 
@@ -37,6 +46,7 @@ android {
         jvmTarget = "17"
     }
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 }
@@ -74,6 +84,8 @@ android {
     // Coil
     implementation(libs.coil.compose)
 
+    // Lottie
+    implementation(libs.lottie.compose)
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

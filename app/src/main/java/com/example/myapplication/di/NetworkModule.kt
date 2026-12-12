@@ -17,7 +17,7 @@ object NetworkModule {
 
     private const val BASE_URL = "https://api.themoviedb.org/3/"
     // TODO: Zastąp ten klucz swoim własnym po utworzeniu konta na TMDB
-    private const val API_KEY = "80ed3e1bbe3d82efbec3842c86f00708"
+    private const val API_KEY = com.example.myapplication.BuildConfig.TMDB_API_KEY
 
     @Provides
     @Singleton
