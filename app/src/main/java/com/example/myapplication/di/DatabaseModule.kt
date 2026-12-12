@@ -23,7 +23,21 @@ object DatabaseModule {
             MovieDatabase::class.java,
             "movie_recommender_db"
         )
-        .fallbackToDestructiveMigration()
+        .addMigrations(object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS matched_movies (
+                        id INTEGER NOT NULL PRIMARY KEY, title TEXT NOT NULL, posterPath TEXT,
+                        voteAverage REAL NOT NULL, matchType TEXT NOT NULL, timestamp INTEGER NOT NULL
+                    )
+                """.trimIndent())
+            }
+        })
+        .addMigrations(object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE watched_movies ADD COLUMN userRating REAL")
+            }
+        })
         .build()
     }
 

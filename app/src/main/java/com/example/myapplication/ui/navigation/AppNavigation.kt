@@ -28,7 +28,7 @@ import com.example.myapplication.ui.screens.SettingsScreen
 import com.example.myapplication.ui.screens.SplashScreen
 
 @Composable
-fun AppNavigation() {
+fun AppNavigation(settings: com.example.myapplication.ui.viewmodel.SettingsViewModel) {
     val navController = rememberNavController()
     var showSplash by rememberSaveable { mutableStateOf(true) }
 
@@ -42,13 +42,13 @@ fun AppNavigation() {
     } else {
         Scaffold(
             bottomBar = {
-                // Ukrywamy bottom bar jeśli jesteśmy na ekranie szczegółów
+                // Ukrywamy bottom bar jeśli jesteśmy na ekranie szczegółów lub ekranie dodawania znajomego
                 if (currentRoute?.startsWith("detail") != true) {
                     BottomNavigationBar(navController)
                 }
             }
         ) { innerPadding ->
-            NavHostContainer(navController = navController, innerPadding = innerPadding)
+            NavHostContainer(navController = navController, innerPadding = innerPadding, settings = settings)
         }
     }
 }
@@ -86,7 +86,7 @@ fun BottomNavigationBar(navController: NavHostController) {
 }
 
 @Composable
-fun NavHostContainer(navController: NavHostController, innerPadding: PaddingValues) {
+fun NavHostContainer(navController: NavHostController, innerPadding: PaddingValues, settings: com.example.myapplication.ui.viewmodel.SettingsViewModel) {
     NavHost(
         navController = navController,
         startDestination = BottomNavItem.Search.route,
@@ -108,7 +108,7 @@ fun NavHostContainer(navController: NavHostController, innerPadding: PaddingValu
             })
         }
         composable(BottomNavItem.Settings.route) {
-            SettingsScreen()
+            SettingsScreen(settings)
         }
         composable(
             route = "detail/{movieId}",

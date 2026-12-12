@@ -6,17 +6,24 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.example.myapplication.data.local.entity.FavoriteGenreEntity
+import com.example.myapplication.data.local.entity.MatchedMovieEntity
 import com.example.myapplication.data.local.entity.WatchedMovieEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MovieDao {
+    @Query("DELETE FROM matched_movies")
+    suspend fun clearMatches()
+
+    @Query("SELECT EXISTS(SELECT 1 FROM watched_movies WHERE id = :id)")
+    fun isWatched(id: Int): Flow<Boolean>
+
 
     // --- Watched Movies ---
     @Query("SELECT * FROM watched_movies ORDER BY timestamp DESC")
     fun getWatchedMovies(): Flow<List<WatchedMovieEntity>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertWatchedMovie(movie: WatchedMovieEntity)
 
     @Query("UPDATE watched_movies SET userRating = :userRating WHERE id = :movieId")
@@ -24,6 +31,13 @@ interface MovieDao {
 
     @Delete
     suspend fun deleteWatchedMovie(movie: WatchedMovieEntity)
+
+    // --- Matched Movies ---
+    @Query("SELECT * FROM matched_movies ORDER BY timestamp DESC")
+    fun getMatchedMovies(): Flow<List<MatchedMovieEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMatchedMovie(movie: MatchedMovieEntity)
 
     // --- Favorite Genres ---
     @Query("SELECT * FROM favorite_genres")
