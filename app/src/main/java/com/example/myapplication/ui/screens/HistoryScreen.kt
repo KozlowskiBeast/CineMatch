@@ -38,6 +38,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.example.myapplication.data.model.MediaType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -65,7 +66,7 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(
-    onMovieClick: (Int) -> Unit = {},
+    onMovieClick: (Int, MediaType) -> Unit,
     viewModel: HistoryViewModel = hiltViewModel()
 ) {
     val watchedMovies by viewModel.watchedMovies.collectAsState()
@@ -125,7 +126,7 @@ fun HistoryScreen(
                     // SEKCJA 1: OBEJRZANE FILMY Z MOŻLIWOŚCIĄ USUWANIA I OCENIANIA
                     if (watchedMovies.isEmpty()) {
                         Text(
-                            text = "Nie obejrzałeś jeszcze żadnych filmów.\nDodaj filmy, aby otrzymać spersonalizowane polecenia!",
+                            text = "Historia jest pusta. Dodaj film lub serial, żeby otrzymać rekomendacje.",
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier
                                 .align(Alignment.Center)
@@ -140,7 +141,7 @@ fun HistoryScreen(
                             items(watchedMovies) { movie ->
                                 WatchedMovieCard(
                                     movie = movie,
-                                    onClick = { onMovieClick(movie.id) },
+                                    onClick = { onMovieClick(movie.id, movie.type) },
                                     onRateClick = { movieToRate = movie },
                                     onDeleteClick = { viewModel.deleteWatchedMovie(movie) }
                                 )
@@ -170,8 +171,9 @@ fun HistoryScreen(
                             items(recommendedMovies) { movie ->
                                 MovieCard(
                                     title = movie.title,
+                                    releaseDateBadge = movie.badge,
                                     posterPath = movie.posterPath,
-                                    onClick = { onMovieClick(movie.id) }
+                                    onClick = { onMovieClick(movie.id, movie.type) }
                                 )
                             }
                         }
@@ -188,7 +190,7 @@ fun HistoryScreen(
             currentRating = movie.userRating ?: 7.0f,
             onDismiss = { movieToRate = null },
             onRatingConfirmed = { newRating ->
-                viewModel.updateUserRating(movie.id, newRating)
+                viewModel.updateUserRating(movie, newRating)
                 movieToRate = null
             }
         )
@@ -248,7 +250,7 @@ fun WatchedMovieCard(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (movie.userRating != null) "Moja: ${movie.userRating.roundToInt()}/10" else "Oceń film",
+                                text = if (movie.userRating != null) "Moja: ${movie.userRating.roundToInt()}/10" else "Oceń tytuł",
                                 color = Color.White,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
@@ -258,7 +260,7 @@ fun WatchedMovieCard(
                 }
 
                 Text(
-                    text = movie.title,
+                    text = "${movie.type.label} · ${movie.title}",
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -299,7 +301,7 @@ fun RatingDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Oceń film",
+                text = "Oceń tytuł",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )

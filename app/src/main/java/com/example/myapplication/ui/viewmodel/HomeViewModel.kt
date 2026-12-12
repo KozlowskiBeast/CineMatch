@@ -64,15 +64,15 @@ class HomeViewModel @Inject constructor(
             try {
                 // Algorytm: weź ostatnio obejrzany film
                 val latestMovie = watchedMovies.first()
-                val response = tmdbApi.getRecommendationsForMovie(latestMovie.id)
+                val response = tmdbApi.getRecommendationsForMovie(latestMovie.id, latestMovie.type.path)
                 
                 // Jeśli nie ma rekomendacji dla tego filmu (rzadkie ale możliwe)
                 if (response.results.isEmpty()) {
                      fetchPopularMovies()
                 } else {
                      // Filtrowanie - wykluczamy filmy, które już obejrzał
-                     val watchedIds = watchedMovies.map { it.id }.toSet()
-                     _movies.value = response.results.filter { it.id !in watchedIds }
+                     val watchedIds = watchedMovies.map { "${it.type.path}/${it.id}" }.toSet()
+                     _movies.value = response.results.filter { it.key !in watchedIds }
                 }
             } catch (e: Exception) {
                 _error.value = "Nie udało się pobrać rekomendacji: ${e.message}"
@@ -87,6 +87,7 @@ class HomeViewModel @Inject constructor(
             movieDao.insertWatchedMovie(
                 WatchedMovieEntity(
                     id = movie.id,
+                    type = movie.type,
                     title = movie.title,
                     overview = movie.overview,
                     posterPath = movie.posterPath,

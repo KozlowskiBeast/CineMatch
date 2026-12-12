@@ -1,5 +1,6 @@
 package com.example.myapplication.ui.viewmodel
 
+import com.example.myapplication.data.api.catalogPage
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.data.api.TmdbApi
@@ -30,7 +31,7 @@ class MatchViewModel @Inject constructor(
     val error = _error.asStateFlow()
     private var page = 1
     private var cached: com.example.myapplication.data.model.MovieResponse? = null
-    private var rejectedOrLiked = emptySet<Int>()
+    private var rejectedOrLiked = emptySet<String>()
     private var superLikes = 0
     private var loading: kotlinx.coroutines.Job? = null
 
@@ -41,7 +42,7 @@ class MatchViewModel @Inject constructor(
                     page = 1
                     cached = null
                 }
-                rejectedOrLiked = decisions.map { it.id }.toSet()
+                rejectedOrLiked = decisions.map { "${it.type.path}/${it.id}" }.toSet()
                 superLikes = decisions.count { it.matchType == "SUPER_LIKE" }
                 loadMovies()
             }
@@ -55,8 +56,8 @@ class MatchViewModel @Inject constructor(
             _isLoading.value = true
             try {
                 while (true) {
-                    val response = cached ?: tmdbApi.getPopularMovies(page = page).also { cached = it }
-                    _movies.value = response.results.filterNot { it.id in rejectedOrLiked }
+                    val response = cached ?: catalogPage(null) { tmdbApi.getPopularMovies(it.path, page = page) }.also { cached = it }
+                    _movies.value = response.results.filterNot { it.key in rejectedOrLiked }
                     if (_movies.value.isNotEmpty() || !response.hasNextPage(page)) break
                     page++
                     cached = null
@@ -81,12 +82,12 @@ class MatchViewModel @Inject constructor(
     }
 
     private fun saveMatch(movie: Movie, matchType: String) {
-        if (_movies.value.firstOrNull()?.id != movie.id) return
+        if (_movies.value.firstOrNull()?.key != movie.key) return
         _movies.value = _movies.value.drop(1)
         if (matchType == "SUPER_LIKE") superLikes++
         viewModelScope.launch {
             movieDao.insertMatchedMovie(
-                MatchedMovieEntity(movie.id, movie.title, movie.posterPath, movie.voteAverage, matchType)
+                MatchedMovieEntity(movie.id, movie.title, movie.posterPath, movie.voteAverage, matchType, type = movie.type)
             )
         }
     }

@@ -1,5 +1,6 @@
 package com.example.myapplication.data.local.dao
 
+import com.example.myapplication.data.model.MediaType
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
@@ -15,8 +16,8 @@ interface MovieDao {
     @Query("DELETE FROM matched_movies")
     suspend fun clearMatches()
 
-    @Query("SELECT EXISTS(SELECT 1 FROM watched_movies WHERE id = :id)")
-    fun isWatched(id: Int): Flow<Boolean>
+    @Query("SELECT EXISTS(SELECT 1 FROM watched_movies WHERE type = :type AND id = :id)")
+    fun isWatched(id: Int, type: MediaType): Flow<Boolean>
 
 
     // --- Watched Movies ---
@@ -26,8 +27,8 @@ interface MovieDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertWatchedMovie(movie: WatchedMovieEntity)
 
-    @Query("UPDATE watched_movies SET userRating = :userRating WHERE id = :movieId")
-    suspend fun updateWatchedMovieRating(movieId: Int, userRating: Float)
+    @Query("UPDATE watched_movies SET userRating = :userRating WHERE type = :type AND id = :movieId")
+    suspend fun updateWatchedMovieRating(movieId: Int, type: MediaType, userRating: Float)
 
     @Delete
     suspend fun deleteWatchedMovie(movie: WatchedMovieEntity)

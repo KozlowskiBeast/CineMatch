@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import com.example.myapplication.data.model.MediaType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -58,6 +59,7 @@ import java.util.Locale
 @Composable
 fun MovieDetailScreen(
     movieId: Int,
+    type: MediaType,
     onBackClick: () -> Unit,
     viewModel: MovieDetailViewModel = hiltViewModel()
 ) {
@@ -66,17 +68,17 @@ fun MovieDetailScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
 
-    val isAddedToWatched by remember(movieId) { viewModel.isWatched(movieId) }.collectAsState(false)
+    val isAddedToWatched by remember(movieId, type) { viewModel.isWatched(movieId, type) }.collectAsState(false)
     val providerError by viewModel.providerError.collectAsState()
 
-    LaunchedEffect(movieId) {
-        viewModel.loadMovieDetails(movieId)
+    LaunchedEffect(movieId, type) {
+        viewModel.loadMovieDetails(movieId, type)
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(movieDetails?.title ?: "Szczegóły filmu") },
+                title = { Text(movieDetails?.title ?: type.label) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(
@@ -96,7 +98,7 @@ fun MovieDetailScreen(
             if (isLoading) {
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
             } else if (error != null) {
-                Button(onClick = { viewModel.loadMovieDetails(movieId) }, modifier = Modifier.align(Alignment.Center)) {
+                Button(onClick = { viewModel.loadMovieDetails(movieId, type) }, modifier = Modifier.align(Alignment.Center)) {
                     Text("$error Spróbuj ponownie")
                 }
             } else if (movieDetails != null) {
@@ -170,6 +172,26 @@ fun MovieDetailScreen(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
+                        if (type == MediaType.TV) {
+                            val status = when (details.status) {
+                                "Returning Series" -> "Kontynuowany"
+                                "Ended" -> "Zakończony"
+                                "Canceled" -> "Anulowany"
+                                "In Production" -> "W produkcji"
+                                "Planned" -> "Planowany"
+                                "Pilot" -> "Pilot"
+                                else -> null
+                            }
+                            val summary = listOfNotNull(
+                                details.seasons?.let { "Sezony: $it" },
+                                details.episodes?.let { "Odcinki: $it" },
+                                details.episodeMinutes?.firstOrNull { it > 0 }?.let { "Odcinek: $it min" },
+                                status
+                            )
+                            Text((listOf("Serial") + summary).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+
                         // 3. GATUNKI
                         details.genres?.let { genreList ->
                             FlowRow(
@@ -208,7 +230,7 @@ fun MovieDetailScreen(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         if (providerError != null) {
-                            androidx.compose.material3.TextButton(onClick = { viewModel.loadMovieDetails(movieId) }) {
+                            androidx.compose.material3.TextButton(onClick = { viewModel.loadMovieDetails(movieId, type) }) {
                                 Text("$providerError Spróbuj ponownie")
                             }
                         } else if (watchProviders.isNotEmpty()) {
@@ -233,7 +255,7 @@ fun MovieDetailScreen(
                         // 6. PRZYCISK OZNACZENIA JAKO OBEJRZANY
                         Button(
                             onClick = {
-                                viewModel.markAsWatched(details)
+                                viewModel.markAsWatched(details, type)
 
                             },
                             enabled = !isAddedToWatched,

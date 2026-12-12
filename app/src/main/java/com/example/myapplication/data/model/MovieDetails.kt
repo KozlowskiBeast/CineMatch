@@ -4,6 +4,7 @@ import com.google.gson.annotations.SerializedName
 
 data class MovieDetails(
     val id: Int,
+    @SerializedName(value = "title", alternate = ["name"])
     val title: String,
     val overview: String?,
     @SerializedName("poster_path")
@@ -12,8 +13,12 @@ data class MovieDetails(
     val backdropPath: String?,
     @SerializedName("vote_average")
     val voteAverage: Double,
-    @SerializedName("release_date")
+    @SerializedName(value = "release_date", alternate = ["first_air_date"])
     val releaseDate: String?,
     val runtime: Int?,
-    val genres: List<Genre>?
+    val genres: List<Genre>?,
+    @SerializedName("number_of_seasons") val seasons: Int? = null,
+    @SerializedName("number_of_episodes") val episodes: Int? = null,
+    @SerializedName("episode_run_time") val episodeMinutes: List<Int>? = null,
+    val status: String? = null
 )
