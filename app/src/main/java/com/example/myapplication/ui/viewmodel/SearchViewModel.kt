@@ -1,5 +1,8 @@
 package com.example.myapplication.ui.viewmodel
 
+import com.example.myapplication.data.api.catalogPage
+import com.example.myapplication.data.api.dateFilters
+import com.example.myapplication.data.model.MediaType
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.data.api.TmdbApi
@@ -23,6 +26,21 @@ enum class SearchCategoryMode {
 class SearchViewModel @Inject constructor(
     private val tmdbApi: TmdbApi
 ) : ViewModel() {
+
+    private val _mediaType = MutableStateFlow<MediaType?>(null)
+    val mediaType = _mediaType.asStateFlow()
+    private var genreJob: Job? = null
+
+    fun selectType(type: MediaType?) {
+        if (_mediaType.value == type) return
+        genreJob?.cancel()
+        _genres.value = emptyList()
+        _genreError.value = null
+        _selectedGenreIds.value = emptySet()
+        _mediaType.value = type
+        _categoryMode.value = SearchCategoryMode.POPULAR
+        load()
+    }
 
     private val _genres = MutableStateFlow<List<Genre>>(emptyList())
     val genres: StateFlow<List<Genre>> = _genres.asStateFlow()
@@ -82,19 +100,22 @@ class SearchViewModel @Inject constructor(
         searchJob = viewModelScope.launch {
             try {
                 if (query.isNotEmpty() && !append && !refreshing) delay(400)
-                val response = when {
-                    query.isNotEmpty() -> tmdbApi.searchMovies(query, page = target)
-                    getActiveFilterCount() > 0 -> tmdbApi.discoverMovies(
-                        genreIds = _selectedGenreIds.value.takeIf { it.isNotEmpty() }?.joinToString(","),
-                        releaseDateGte = "${_yearRange.value.start.toInt()}-01-01",
-                        releaseDateLte = "${_yearRange.value.endInclusive.toInt()}-12-31",
-                        voteAverageGte = _ratingRange.value.start,
-                        voteAverageLte = _ratingRange.value.endInclusive,
-                        page = target
-                    )
-                    _categoryMode.value == SearchCategoryMode.NOW_PLAYING ->
-                        tmdbApi.getNowPlayingMovies(page = target)
-                    else -> tmdbApi.getPopularMovies(page = target)
+                val response = catalogPage(_mediaType.value) { type ->
+                    when {
+                        query.isNotEmpty() -> tmdbApi.searchMovies(type.path, query, page = target)
+                        getActiveFilterCount() > 0 -> tmdbApi.discoverMovies(
+                            type = type.path,
+                            dates = type.dateFilters(_yearRange.value),
+                            genreIds = _selectedGenreIds.value.takeIf { it.isNotEmpty() }?.joinToString(","),
+                            voteAverageGte = _ratingRange.value.start,
+                            voteAverageLte = _ratingRange.value.endInclusive,
+                            page = target
+                        )
+                        _categoryMode.value == SearchCategoryMode.POPULAR ->
+                            tmdbApi.getPopularMovies(type.path, page = target)
+                        type == MediaType.TV -> tmdbApi.onTheAir(target)
+                        else -> tmdbApi.getNowPlayingMovies(page = target)
+                    }
                 }
                 page = target
                 _hasMore.value = response.hasNextPage(target)
@@ -151,11 +172,12 @@ class SearchViewModel @Inject constructor(
     }
 
     fun fetchGenres() {
-        if (_genres.value.isNotEmpty()) return
-        viewModelScope.launch {
+        val type = _mediaType.value ?: return
+        if (_genres.value.isNotEmpty() || genreJob?.isActive == true) return
+        genreJob = viewModelScope.launch {
             _genreError.value = null
             try {
-                _genres.value = tmdbApi.getGenres().genres
+                _genres.value = tmdbApi.getGenres(type.path).genres
             } catch (e: Exception) {
                 _genreError.value = e.movieError()
             }

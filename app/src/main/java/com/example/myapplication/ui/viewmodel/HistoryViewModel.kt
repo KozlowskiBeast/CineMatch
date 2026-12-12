@@ -1,5 +1,6 @@
 package com.example.myapplication.ui.viewmodel
 
+import com.example.myapplication.data.api.catalogPage
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.data.api.TmdbApi
@@ -65,9 +66,9 @@ class HistoryViewModel @Inject constructor(
         }
     }
 
-    fun updateUserRating(movieId: Int, userRating: Float) {
+    fun updateUserRating(movie: WatchedMovieEntity, userRating: Float) {
         viewModelScope.launch {
-            movieDao.updateWatchedMovieRating(movieId, userRating)
+            movieDao.updateWatchedMovieRating(movie.id, movie.type, userRating)
 
         }
     }
@@ -88,10 +89,10 @@ class HistoryViewModel @Inject constructor(
             _error.value = null
             try {
                 if (watched.isEmpty()) {
-                    val response = tmdbApi.getPopularMovies()
+                    val response = catalogPage(null) { tmdbApi.getPopularMovies(it.path) }
                     _recommendedMovies.value = response.results
                 } else {
-                    val watchedIds = watched.map { it.id }.toSet()
+                    val watchedIds = watched.map { "${it.type.path}/${it.id}" }.toSet()
                     val aggregatedRecommendations = mutableListOf<Movie>()
 
                     // ULEPSZONY ALGORYTM:
@@ -116,9 +117,9 @@ class HistoryViewModel @Inject constructor(
 
                     for (movie in sampleMovies) {
                         try {
-                            val recs = tmdbApi.getRecommendationsForMovie(movie.id)
+                            val recs = tmdbApi.getRecommendationsForMovie(movie.id, movie.type.path)
                             for (rec in recs.results) {
-                                if (rec.id !in watchedIds && aggregatedRecommendations.none { it.id == rec.id }) {
+                                if (rec.key !in watchedIds && aggregatedRecommendations.none { it.key == rec.key }) {
                                     aggregatedRecommendations.add(rec)
                                 }
                             }
@@ -126,8 +127,8 @@ class HistoryViewModel @Inject constructor(
                     }
 
                     if (aggregatedRecommendations.isEmpty()) {
-                        val popular = tmdbApi.getPopularMovies()
-                        _recommendedMovies.value = popular.results.filter { it.id !in watchedIds }
+                        val popular = catalogPage(null) { tmdbApi.getPopularMovies(it.path) }
+                        _recommendedMovies.value = popular.results.filter { it.key !in watchedIds }
                     } else {
                         _recommendedMovies.value = aggregatedRecommendations.shuffled()
                     }

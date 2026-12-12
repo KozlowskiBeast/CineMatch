@@ -1,6 +1,6 @@
 # CineMatch
 
-Aplikacja na Androida do wyszukiwania filmów, oceniania obejrzanych tytułów i przeglądania rekomendacji. Decyzje Match są obecnie lokalne.
+Aplikacja na Androida do wyszukiwania filmów i seriali, oceniania obejrzanych tytułów i przeglądania rekomendacji. Decyzje Match są obecnie lokalne.
 
 ## Uruchomienie
 
@@ -15,3 +15,7 @@ Bez klucza aplikacja się zbuduje, ale nie pobierze danych TMDB. Nie dodawaj pli
 W PowerShell uruchom `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest` z ustawionym JAVA_HOME.
 
 Na urządzeniu sprawdź zachowanie motywu po ponownym uruchomieniu, ponowienie zapytania po powrocie sieci, ładowanie kolejnej strony oraz zachowanie ocen po wyczyszczeniu decyzji Match.
+
+## Filmy i seriale
+
+Wybierz Wszystko, Filmy lub Seriale. W trybie mieszanym wyniki obu katalogów wyświetlają się naprzemiennie. Wybierz jeden typ, aby zawęzić wyniki według gatunku. W historii ocena serialu dotyczy całej produkcji. Migracja Room 3 → 4 przypisuje dotychczasowe wpisy do filmów.

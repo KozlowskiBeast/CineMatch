@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.example.myapplication.data.model.MediaType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -67,7 +68,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(
-    onMovieClick: (Int) -> Unit = {},
+    onMovieClick: (Int, MediaType) -> Unit,
     viewModel: SearchViewModel = hiltViewModel()
 ) {
     val genres by viewModel.genres.collectAsState()
@@ -89,6 +90,7 @@ fun SearchScreen(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
+    val mediaType by viewModel.mediaType.collectAsState()
     val activeFilterCount = viewModel.getActiveFilterCount()
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -103,7 +105,7 @@ fun SearchScreen(
         ) {
             if (!isSearchActive) {
                 Text(
-                    text = if (categoryMode == SearchCategoryMode.NOW_PLAYING) "Premiery kinowe" else "Szukaj filmów",
+                    text = "Odkrywaj",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -118,7 +120,7 @@ fun SearchScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { viewModel.onSearchQueryChanged(it) },
-                    placeholder = { Text("Wpisz tytuł filmu...") },
+                    placeholder = { Text("Wpisz tytuł…") },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                     trailingIcon = {
@@ -130,33 +132,18 @@ fun SearchScreen(
             }
         }
 
-        // PRZEŁĄCZNIK KATEGORII: POPULARNE VS PREMIERY KINOWE
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
-            modifier = Modifier.padding(bottom = 8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            item {
-                FilterChip(
-                    selected = categoryMode == SearchCategoryMode.POPULAR,
-                    onClick = { viewModel.selectCategoryMode(SearchCategoryMode.POPULAR) },
-                    label = { Text("Wszystkie / Popularne") },
-                    modifier = Modifier.padding(end = 8.dp)
-                )
-            }
-            item {
-                FilterChip(
-                    selected = categoryMode == SearchCategoryMode.NOW_PLAYING,
-                    onClick = { viewModel.selectCategoryMode(SearchCategoryMode.NOW_PLAYING) },
-                    label = { Text("Premiery kinowe") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.LocalActivity,
-                            contentDescription = "Kino",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    modifier = Modifier.padding(end = 8.dp)
-                )
+            listOf(null to "Wszystko", MediaType.MOVIE to "Filmy", MediaType.TV to "Seriale").forEach { (type, label) ->
+                item {
+                    FilterChip(
+                        selected = mediaType == type,
+                        onClick = { viewModel.selectType(type) },
+                        label = { Text(label) }
+                    )
+                }
             }
         }
 
@@ -168,6 +155,18 @@ fun SearchScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            if (mediaType != null && searchQuery.isBlank() && activeFilterCount == 0) {
+                val current = categoryMode == SearchCategoryMode.NOW_PLAYING
+                FilterChip(
+                    selected = current,
+                    onClick = {
+                        viewModel.selectCategoryMode(
+                            if (current) SearchCategoryMode.POPULAR else SearchCategoryMode.NOW_PLAYING
+                        )
+                    },
+                    label = { Text(if (mediaType == MediaType.TV) "W emisji" else "W kinach") }
+                )
+            }
             OutlinedButton(
                 onClick = { viewModel.openFilters(); showBottomSheet = true },
                 shape = RoundedCornerShape(12.dp)
@@ -186,12 +185,12 @@ fun SearchScreen(
                     )
                 }
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Filtry zaawansowane")
+                Text("Filtry")
             }
 
             if (activeFilterCount > 0) {
                 TextButton(onClick = { viewModel.resetFilters() }) {
-                    Text("Wyczyszczenie")
+                    Text("Wyczyść")
                 }
             }
         }
@@ -212,7 +211,7 @@ fun SearchScreen(
                     }
                 } else if (movies.isEmpty()) {
                     Text(
-                        text = "Brak filmów spełniających kryteria.",
+                        text = "Brak tytułów spełniających kryteria.",
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.align(Alignment.Center)
                     )
@@ -222,16 +221,16 @@ fun SearchScreen(
                         contentPadding = PaddingValues(8.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(movies, key = { it.id }) { movie ->
-                            val cinemaBadge = if (searchQuery.isBlank() && categoryMode == SearchCategoryMode.NOW_PLAYING) {
+                        items(movies, key = { it.key }) { movie ->
+                            val cinemaBadge = if (mediaType == MediaType.MOVIE && searchQuery.isBlank() && categoryMode == SearchCategoryMode.NOW_PLAYING) {
                                 "Premiera: ${movie.releaseDate ?: "Brak daty"}"
                             } else null
 
                             MovieCard(
                                 title = movie.title,
                                 posterPath = movie.posterPath,
-                                releaseDateBadge = cinemaBadge,
-                                onClick = { onMovieClick(movie.id) }
+                                releaseDateBadge = cinemaBadge ?: movie.badge,
+                                onClick = { onMovieClick(movie.id, movie.type) }
                             )
                         }
                         if (hasMore || error != null) {
@@ -283,9 +282,12 @@ fun SearchScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                if (searchQuery.isNotBlank()) {
+                    Text("Zastosowanie filtrów zastąpi wyszukiwanie po tytule.")
+                }
                 // 1. GATUNKI - WIELOKROTNY WYBÓR
                 Text(
-                    text = "Gatunki (wybór wielokrotny)",
+                    text = if (mediaType == null) "Wybierz Filmy lub Seriale, aby filtrować według gatunku." else "Gatunki",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )

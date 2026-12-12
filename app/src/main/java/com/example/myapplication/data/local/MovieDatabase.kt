@@ -9,7 +9,7 @@ import com.example.myapplication.data.local.entity.WatchedMovieEntity
 
 @Database(
     entities = [WatchedMovieEntity::class, FavoriteGenreEntity::class, MatchedMovieEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class MovieDatabase : RoomDatabase() {

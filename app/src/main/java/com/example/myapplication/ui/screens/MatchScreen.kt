@@ -26,6 +26,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.example.myapplication.data.model.MediaType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,7 +58,7 @@ import kotlin.math.roundToInt
 
 @Composable
 fun MatchScreen(
-    onMovieClick: (Int) -> Unit = {},
+    onMovieClick: (Int, MediaType) -> Unit,
     viewModel: MatchViewModel = hiltViewModel()
 ) {
     val movies by viewModel.movies.collectAsState()
@@ -79,7 +80,7 @@ fun MatchScreen(
         )
 
         if (isLoading) {
-            Text("Pobieram filmy do parowania...")
+            Text("Pobieram filmy i seriale…")
         } else if (error != null) {
             Text(error.orEmpty())
             androidx.compose.material3.Button(onClick = viewModel::loadMovies) { Text("Spróbuj ponownie") }
@@ -87,10 +88,10 @@ fun MatchScreen(
             // Wyświetlamy tylko pierwszą kartę na wierzchu, pod spodem ewentualnie drugą
             Box(modifier = Modifier.fillMaxSize()) {
                 val topMovie = movies.first()
-                androidx.compose.runtime.key(topMovie.id) {
+                androidx.compose.runtime.key(topMovie.key) {
                     SwipeableMovieCard(
                     movie = topMovie,
-                    onCardClick = { onMovieClick(topMovie.id) },
+                    onCardClick = { onMovieClick(topMovie.id, topMovie.type) },
                     onSwipeLeft = { viewModel.onSwipeLeft(topMovie) },
                     onSwipeRight = { viewModel.onSwipeRight(topMovie) },
                     onSuperLike = {
@@ -104,7 +105,7 @@ fun MatchScreen(
                 }
             }
         } else {
-            Text("Brak nowych filmów do parowania.")
+            Text("Brak nowych tytułów do oceny.")
         }
     }
 }
@@ -124,7 +125,7 @@ fun SwipeableMovieCard(
     val scope = rememberCoroutineScope()
 
     // Zresetuj pozycję przy zmianie filmu
-    LaunchedEffect(movie.id) {
+    LaunchedEffect(movie.key) {
         offsetX.snapTo(0f)
         offsetY.snapTo(0f)
     }
@@ -166,7 +167,7 @@ fun SwipeableMovieCard(
                     .graphicsLayer(
                         rotationZ = offsetX.value / 60f
                     )
-                    .pointerInput(movie.id) {
+                    .pointerInput(movie.key) {
                         detectDragGestures(
                             onDragEnd = {
                                 if (offsetX.value > 100f) {
@@ -217,7 +218,7 @@ fun SwipeableMovieCard(
                             .padding(16.dp)
                     ) {
                         Text(
-                            text = movie.title,
+                            text = "${movie.type.label} · ${movie.title}",
                             color = Color.White,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold

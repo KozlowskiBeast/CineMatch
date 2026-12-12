@@ -38,6 +38,37 @@ object DatabaseModule {
                 db.execSQL("ALTER TABLE watched_movies ADD COLUMN userRating REAL")
             }
         })
+        .addMigrations(object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE watched_v4 (
+                        id INTEGER NOT NULL, title TEXT NOT NULL, overview TEXT NOT NULL,
+                        posterPath TEXT, voteAverage REAL NOT NULL, releaseDate TEXT,
+                        userRating REAL, timestamp INTEGER NOT NULL, type TEXT NOT NULL,
+                        PRIMARY KEY(type, id)
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    INSERT INTO watched_v4 SELECT id, title, overview, posterPath, voteAverage,
+                        releaseDate, userRating, timestamp, 'MOVIE' FROM watched_movies
+                """.trimIndent())
+                db.execSQL("DROP TABLE watched_movies")
+                db.execSQL("ALTER TABLE watched_v4 RENAME TO watched_movies")
+                db.execSQL("""
+                    CREATE TABLE matched_v4 (
+                        id INTEGER NOT NULL, title TEXT NOT NULL, posterPath TEXT,
+                        voteAverage REAL NOT NULL, matchType TEXT NOT NULL, timestamp INTEGER NOT NULL,
+                        type TEXT NOT NULL, PRIMARY KEY(type, id)
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    INSERT INTO matched_v4 SELECT id, title, posterPath, voteAverage,
+                        matchType, timestamp, 'MOVIE' FROM matched_movies
+                """.trimIndent())
+                db.execSQL("DROP TABLE matched_movies")
+                db.execSQL("ALTER TABLE matched_v4 RENAME TO matched_movies")
+            }
+        })
         .build()
     }
 

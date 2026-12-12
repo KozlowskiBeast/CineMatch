@@ -1,5 +1,6 @@
 package com.example.myapplication.ui.viewmodel
 
+import com.example.myapplication.data.model.MediaType
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.data.api.TmdbApi
@@ -32,23 +33,23 @@ class MovieDetailViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    fun isWatched(id: Int) = movieDao.isWatched(id)
+    fun isWatched(id: Int, type: MediaType) = movieDao.isWatched(id, type)
 
     private val _providerError = MutableStateFlow<String?>(null)
     val providerError = _providerError.asStateFlow()
 
-    fun loadMovieDetails(movieId: Int) {
+    fun loadMovieDetails(movieId: Int, type: MediaType) {
         viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
             try {
                 // Pobieranie szczegółów filmu
-                val details = tmdbApi.getMovieDetails(movieId)
+                val details = tmdbApi.getMovieDetails(movieId, type.path)
                 _movieDetails.value = details
 
                 // Pobieranie platform streamingowych (Watch Providers) dla Polski (PL)
                 _providerError.value = null
-                val providersResponse = tmdbApi.getWatchProviders(movieId)
+                val providersResponse = tmdbApi.getWatchProviders(movieId, type.path)
                 val plProviders = providersResponse.results?.get("PL")
                 val combined = mutableListOf<WatchProvider>()
 
@@ -77,11 +78,12 @@ class MovieDetailViewModel @Inject constructor(
         }
     }
 
-    fun markAsWatched(movieDetails: MovieDetails) {
+    fun markAsWatched(movieDetails: MovieDetails, type: MediaType) {
         viewModelScope.launch {
             movieDao.insertWatchedMovie(
                 WatchedMovieEntity(
                     id = movieDetails.id,
+                    type = type,
                     title = movieDetails.title,
                     overview = movieDetails.overview ?: "",
                     posterPath = movieDetails.posterPath,
