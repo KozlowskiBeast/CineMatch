@@ -28,8 +28,6 @@ import androidx.compose.material.icons.filled.LocalActivity
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Text
@@ -114,9 +111,8 @@ fun SearchScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
 
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Odkrywaj", style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.example.myapplication.ui.components.CineHeading("Odkrywaj", Modifier.weight(1f))
             TextButton({ customize = true }) {
                 Text(if (platforms.isEmpty()) "Moje VOD" else "Moje VOD (${platforms.size})")
             }
@@ -130,6 +126,7 @@ fun SearchScreen(
         Text(
             "$section · $source w Polsce · JustWatch",
             style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp)
         )
         OutlinedTextField(
@@ -149,67 +146,37 @@ fun SearchScreen(
             }
         )
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(null to "Wszystko", MediaType.MOVIE to "Filmy", MediaType.TV to "Seriale").forEach { (type, label) ->
-                item {
-                    FilterChip(
-                        selected = mediaType == type,
-                        onClick = { viewModel.selectType(type) },
-                        label = { Text(label) }
-                    )
-                }
-            }
-        }
-
-        // PRZYCISK OD PANELU FILTRÓW
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            if (mediaType != null && searchQuery.isBlank() && activeFilterCount == 0 &&
-                (mediaType == MediaType.TV || platforms.isEmpty())) {
-                val current = categoryMode == SearchCategoryMode.NOW_PLAYING
-                FilterChip(
-                    selected = current,
-                    onClick = {
-                        viewModel.selectCategoryMode(
-                            if (current) SearchCategoryMode.POPULAR else SearchCategoryMode.NOW_PLAYING
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(null to "Wszystko", MediaType.MOVIE to "Filmy", MediaType.TV to "Seriale").forEach { (type, label) ->
+                    item {
+                        FilterChip(
+                            selected = mediaType == type,
+                            onClick = { viewModel.selectType(type) },
+                            label = { Text(label) }
                         )
-                    },
-                    label = { Text(if (mediaType == MediaType.TV) "W emisji" else "W kinach") }
-                )
-            }
-            OutlinedButton(
-                onClick = { viewModel.openFilters(); showBottomSheet = true },
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                BadgedBox(
-                    badge = {
-                        if (activeFilterCount > 0) {
-                            Badge { Text(activeFilterCount.toString()) }
-                        }
                     }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.FilterList,
-                        contentDescription = "Filtry",
-                        modifier = Modifier.padding(end = 6.dp)
-                    )
                 }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Filtry")
+                if (mediaType != null && searchQuery.isBlank() && activeFilterCount == 0 &&
+                    (mediaType == MediaType.TV || platforms.isEmpty())) {
+                    item {
+                        val current = categoryMode == SearchCategoryMode.NOW_PLAYING
+                        FilterChip(current, {
+                            viewModel.selectCategoryMode(
+                                if (current) SearchCategoryMode.POPULAR else SearchCategoryMode.NOW_PLAYING
+                            )
+                        }, { Text(if (mediaType == MediaType.TV) "W emisji" else "W kinach") })
+                    }
+                }
+                if (activeFilterCount > 0) {
+                    item { TextButton(viewModel::resetFilters) { Text("Wyczyść") } }
+                }
             }
-
-            if (activeFilterCount > 0) {
-                TextButton(onClick = { viewModel.resetFilters() }) {
-                    Text("Wyczyść")
-                }
+            androidx.compose.material3.FilledTonalIconButton(
+                onClick = { viewModel.openFilters(); showBottomSheet = true }
+            ) {
+                if (activeFilterCount > 0) Text(activeFilterCount.toString())
+                else Icon(Icons.Default.FilterList, "Filtry")
             }
         }
 

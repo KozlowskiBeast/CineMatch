@@ -1,6 +1,7 @@
 package com.example.myapplication.ui.viewmodel
 
 import android.content.Context
+import com.example.myapplication.ui.theme.CinePalette
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.data.local.dao.MovieDao
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -22,6 +23,16 @@ class SettingsViewModel @Inject constructor(
 
     fun clearMatches() {
         viewModelScope.launch { dao.clearMatches() }
+    }
+
+    private val _palette = MutableStateFlow(
+        CinePalette.entries.firstOrNull { it.name == prefs.getString("cinePalette", null) } ?: CinePalette.BERRY
+    )
+    val palette = _palette.asStateFlow()
+
+    fun setPalette(value: CinePalette) {
+        _palette.value = value
+        prefs.edit().putString("cinePalette", value.name).apply()
     }
 
     private val _isDarkTheme = MutableStateFlow(prefs.getBoolean("isDarkTheme", false)) // Jasny domyslnie
