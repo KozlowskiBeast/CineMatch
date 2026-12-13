@@ -1,0 +1,62 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function validUid(id) { return id is string && id.matches('[A-Za-z0-9]{10,128}'); }
+    function name(value) { return value is string && value.size() > 0 && value.size() <= 24; }
+
+    match /links/{link} {
+      function valid(d) {
+        return d.keys().hasOnly(['members','accepted']) && d.accepted is bool
+          && d.members is list && d.members.size() == 2
+          && validUid(d.members[0]) && validUid(d.members[1])
+          && d.members[0] != d.members[1]
+          && (link == d.members[0] + '_' + d.members[1] ||
+              link == d.members[1] + '_' + d.members[0]);
+      }
+      allow get: if signed() && me() in resource.data.members;
+      allow list: if signed() && request.query.limit <= 100 && me() in resource.data.members;
+      allow create: if signed() && valid(request.resource.data)
+        && request.resource.data.members[0] == me() && !request.resource.data.accepted;
+      allow update: if signed() && valid(request.resource.data)
+        && resource.data.members[1] == me() && !resource.data.accepted
+        && request.resource.data.accepted && request.resource.data.members == resource.data.members;
+      allow delete: if signed() && me() in resource.data.members;
+    }
+
+    match /rooms/{code} {
+      function member(d) { return me() == d.owner || me() == d.partner; }
+      function active(d) { return request.time < d.created + duration.value(2, 'h'); }
+      function votes(v, n) { return v is string && v.matches('[01]*') && v.size() <= n; }
+      function valid(d) {
+        return code.matches('[0-9]{6}')
+          && d.keys().hasOnly(['owner','host','partner','guest','deck','count','first','second','created'])
+          && validUid(d.owner) && name(d.host) && d.created is timestamp
+          && ((d.partner == '' && d.guest == '') ||
+              (validUid(d.partner) && d.partner != d.owner && name(d.guest)))
+          && d.deck is string && d.deck.size() > 0 && d.deck.size() <= 16000
+          && d.count is int && d.count >= 1 && d.count <= 10
+          && votes(d.first, d.count) && votes(d.second, d.count);
+      }
+      function joining(old, d) {
+        return old.partner == '' && me() == d.partner && me() != old.owner
+          && d.diff(old).affectedKeys().hasOnly(['partner','guest']);
+      }
+      function append(old, d, field) {
+        return old.partner != '' && d.diff(old).affectedKeys().hasOnly([field])
+          && (d[field] == old[field] + '0' || d[field] == old[field] + '1');
+      }
+      allow create: if signed() && valid(request.resource.data)
+        && request.resource.data.owner == me() && request.resource.data.partner == ''
+        && request.resource.data.created == request.time
+        && request.resource.data.first == '' && request.resource.data.second == '';
+      allow get: if signed() && member(resource.data) && active(resource.data);
+      allow update: if signed() && active(resource.data) && valid(request.resource.data)
+        && (joining(resource.data, request.resource.data)
+          || (me() == resource.data.owner && append(resource.data, request.resource.data, 'first'))
+          || (me() == resource.data.partner && append(resource.data, request.resource.data, 'second')));
+      allow delete: if signed() && member(resource.data);
+    }
+  }
+}
