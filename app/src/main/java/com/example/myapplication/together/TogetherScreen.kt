@@ -38,6 +38,7 @@ fun TogetherScreen(
         if (vm.busy) return
         when (page) {
             Page.PLAY, Page.PASS -> confirm = true
+            Page.HISTORY -> vm.go(if (vm.historyFriend != null) Page.ACCOUNT else Page.HOME)
             Page.JOIN, Page.SETUP -> vm.go(if (vm.online) Page.ACCOUNT else Page.HOME)
             else -> vm.go(Page.HOME)
         }
@@ -74,6 +75,7 @@ fun TogetherScreen(
                 }
             }
             if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            vm.feedback?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             vm.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             when (page) {
                 Page.HOME -> {
@@ -88,8 +90,11 @@ fun TogetherScreen(
                         }
                     }
                     OutlinedButton({ vm.go(Page.SOLO) }, Modifier.fillMaxWidth()) { Text("Odkrywaj solo") }
-                    OutlinedButton({ vm.go(Page.HISTORY) }, Modifier.fillMaxWidth()) { Text("Historia dopasowań") }
+                    OutlinedButton({ vm.history() }, Modifier.fillMaxWidth()) { Text("Historia dopasowań") }
                     HorizontalDivider()
+                    val incoming = vm.social.notices.count { it.sender in vm.friends } +
+                        vm.links.count { !it.accepted && it.to == vm.uid }
+                    if (incoming > 0) Text("Zaproszenia i polecenia: $incoming")
                     Text("Online · 2–10 urządzeń", style = MaterialTheme.typography.titleMedium)
                     if (vm.enabled) {
                         Button(vm::account, Modifier.fillMaxWidth()) {
@@ -103,7 +108,7 @@ fun TogetherScreen(
                 Page.HISTORY -> MatchHistory(vm, onMovieClick)
                 Page.SETUP -> Setup(vm)
                 Page.LOGIN -> Login(vm)
-                Page.ACCOUNT -> Account(vm)
+                Page.ACCOUNT -> Account(vm, onMovieClick)
                 Page.JOIN -> Join(vm)
                 Page.PASS -> vm.local?.let { game ->
                     Heading("Przekaż telefon")
@@ -131,6 +136,7 @@ fun TogetherScreen(
                         !round.started -> {
                             Heading("Pokój ${round.code}")
                             CopyValue("Kopiuj kod", round.code)
+                            if (vm.host && round.names.size < 10) FriendPicker(vm)
                             Text("Gracze: ${round.names.size}/10", style = MaterialTheme.typography.titleLarge)
                             round.names.forEach { (id, name) ->
                                 Text(name + (if (id == round.owner) " · gospodarz" else "") +
@@ -150,6 +156,7 @@ fun TogetherScreen(
                             } else if (vm.host) {
                                 Button(vm::replay, Modifier.fillMaxWidth(), enabled = !vm.busy) { Text("Kolejna runda") }
                             } else Text("Gospodarz może rozpocząć kolejną rundę. Zostań w pokoju, żeby zagrać.")
+                            AddPlayers(vm, round)
                             Results(round.matches, round.names.values.joinToString(), onMovieClick, vm)
                         }
                         round.names.size < 2 -> Text("Wszyscy pozostali gracze wyszli. Zamknij pokój i utwórz nowy.")
@@ -317,13 +324,19 @@ private fun Results(matches: List<Pick>, players: String, open: (Int, MediaType)
 @Composable
 private fun MatchHistory(vm: TogetherViewModel, open: (Int, MediaType) -> Unit) {
     Heading("Historia dopasowań")
-    if (vm.records.isEmpty()) {
+    val friend = vm.historyFriend
+    val records = vm.records.filter { record ->
+        (record.participants == null || vm.uid in record.participants) &&
+            (friend == null || friend in record.participants.orEmpty())
+    }
+    if (friend != null) Text("Z osobą: ${vm.social.label(friend)}")
+    if (records.isEmpty()) {
         Text("Tutaj znajdziesz wspólne wybory z rund lokalnych i online.")
         return
     }
     var clear by remember { mutableStateOf(false) }
     Text("Ostatnie 30 rund z dopasowaniem na tym telefonie.")
-    TextButton({ clear = true }) { Text("Wyczyść historię") }
+    if (friend == null) TextButton({ clear = true }) { Text("Wyczyść historię") }
     if (clear) AlertDialog(
         onDismissRequest = { clear = false },
         title = { Text("Usunąć historię dopasowań z telefonu?") },
@@ -331,7 +344,7 @@ private fun MatchHistory(vm: TogetherViewModel, open: (Int, MediaType) -> Unit) 
         dismissButton = { TextButton({ clear = false }) { Text("Anuluj") } }
     )
     val date = remember { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT) }
-    vm.records.forEach { record ->
+    records.forEach { record ->
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Text(date.format(java.util.Date(record.time)), style = MaterialTheme.typography.titleMedium)

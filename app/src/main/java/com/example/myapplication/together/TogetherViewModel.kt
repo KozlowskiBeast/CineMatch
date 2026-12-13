@@ -39,9 +39,9 @@ class TogetherViewModel @Inject constructor(
     }.getOrDefault(emptyList()))
         private set
 
-    private fun saveResult(key: String, players: Int, majority: Boolean, picks: List<Pick>) {
+    private fun saveResult(key: String, players: Int, majority: Boolean, picks: List<Pick>, participants: List<String>? = null) {
         if (picks.isEmpty() || records.any { it.key == key }) return
-        val record = MatchRecord(key, System.currentTimeMillis(), players, majority, picks)
+        val record = MatchRecord(key, System.currentTimeMillis(), players, majority, picks, participants)
         records = (listOf(record) + records).take(30)
         archive.edit().putString("records", gson.toJson(records)).apply()
     }
@@ -76,12 +76,41 @@ class TogetherViewModel @Inject constructor(
         private set
     var error by mutableStateOf<String?>(null)
         private set
-    val nickname get() = if (online) cloud?.nickname.orEmpty() else prefs.getString("username", "Kacper").orEmpty()
+    val nickname get() = if (online) social.alias.ifBlank { "Gość" } else prefs.getString("username", "Kacper").orEmpty()
     private var roomListener: ListenerRegistration? = null
-    private var socialListener: ListenerRegistration? = null
+    val social = Social()
+    val friends get() = links.filter { it.accepted }.map { it.other(uid.orEmpty()) }
+    var historyFriend by mutableStateOf<String?>(null)
+        private set
+    var feedback by mutableStateOf<String?>(null)
+        private set
+
+    suspend fun connect(id: String) {
+        social.connect(id, requireNotNull(cloud)) { links = it }
+    }
+
+    fun history(id: String? = null) {
+        historyFriend = id
+        go(Page.HISTORY)
+    }
+
+    fun rename(alias: String) = task("Nie udało się zmienić pseudonimu.") {
+        social.rename(requireNotNull(uid), alias)
+    }
+
+    fun send(ids: Set<String>, pick: Pick? = null) = task("Wysyłanie nie powiodło się. Sprawdź połączenie lub skład pokoju.") {
+        require(ids.all { it in friends })
+        social.send(requireNotNull(uid), ids, if (pick == null) requireNotNull(round).code else "", pick)
+        feedback = if (pick == null) "Wysłano zaproszenia: ${ids.size}" else "Wysłano polecenie"
+    }
+
+    fun dismiss(notice: Notice) = task("Nie udało się usunąć wiadomości.") {
+        social.dismiss(requireNotNull(uid), notice)
+    }
 
     private fun task(message: String, action: suspend () -> Unit) {
         if (busy) return
+        feedback = null
         busy = true
         error = null
         viewModelScope.launch {
@@ -102,16 +131,11 @@ class TogetherViewModel @Inject constructor(
     fun go(next: Page) {
         if (busy) return
         error = null
+        feedback = null
         page = next
         if (next == Page.HOME) {
             local = null
             online = false
-            socialListener?.remove()
-            links = emptyList()
-        }
-        if (next == Page.ACCOUNT) {
-            socialListener?.remove()
-            socialListener = cloud?.observeLinks({ error = "Nie udało się odczytać zaproszeń." }) { links = it }
         }
     }
 
@@ -136,14 +160,16 @@ class TogetherViewModel @Inject constructor(
     }
 
     fun logout() {
-        socialListener?.remove()
+        links = emptyList()
         cloud?.logout()
         uid = null
         go(Page.HOME)
     }
 
     fun invite(id: String) = task("Sprawdź ID. Zaproszenie może już istnieć.") {
-        requireNotNull(cloud).invite(id.trim())
+        val other = if (id.length == 8) social.resolve(id) else id
+        requireNotNull(cloud).invite(other)
+        feedback = "Zaproszenie wysłane"
     }
 
     fun respond(link: Link, accept: Boolean) = task("Nie udało się zmienić zaproszenia.") {
@@ -199,8 +225,13 @@ class TogetherViewModel @Inject constructor(
         requireNotNull(cloud).replay(game, picks)
     }
 
-    fun join(code: String, name: String) = task("Sprawdź kod i pseudonim. Pokój może być pełny, rozpoczęty lub nieaktywny.") {
+    fun join(code: String, name: String, notice: Notice? = null) = task("Sprawdź kod i pseudonim. Pokój może być pełny, rozpoczęty lub nieaktywny.") {
         requireNotNull(cloud).join(code, name.trim())
+        if (notice != null) viewModelScope.launch {
+            try { social.dismiss(requireNotNull(uid), notice) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* The invitation can still be dismissed manually. */ }
+        }
         host = false
         observe(code)
         page = Page.PLAY
@@ -220,7 +251,7 @@ class TogetherViewModel @Inject constructor(
             if (updated.finished && result == null) {
                 result = updated
                 val key = "${updated.code}-${updated.number}-${updated.deck.map { it.type.path + it.id }.hashCode()}"
-                saveResult(key, updated.names.size, updated.majority, updated.matches)
+                saveResult(key, updated.names.size, updated.majority, updated.matches, updated.names.keys.toList())
             }
         }
     }
@@ -270,6 +301,5 @@ class TogetherViewModel @Inject constructor(
 
     override fun onCleared() {
         roomListener?.remove()
-        socialListener?.remove()
     }
 }

@@ -3,12 +3,64 @@ rules_version = '2';
 // number increments on replay, majority selects 70% consensus. Both default for old rooms.
 // names and votes are maps keyed by Firebase UID. Only the owner starts the round.
 // rooms and links retain the original two-player and contact schemas.
+// profiles: immutable 8-character code, editable alias. friendCodes: owner UID.
+// presence: server timestamp, accepted contacts only. inbox: room or title from a friend.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null; }
     function me() { return request.auth.uid; }
     function validUid(id) { return id is string && id.matches('[A-Za-z0-9]{10,128}'); }
     function name(value) { return value is string && value.size() > 0 && value.size() <= 24; }
+
+    function linked(a,b,pending) {
+      let path = /databases/$(database)/documents/links/$(a + '_' + b);
+      return exists(path) && (get(path).data.accepted ||
+        (pending && get(path).data.members[0] == a));
+    }
+    function friends(a,b) { return linked(a,b,false) || linked(b,a,false); }
+    match /friendCodes/{code} {
+      allow get: if signed() && code.matches('[A-Z2-9]{8}');
+      allow create: if signed() && code.matches('[A-Z2-9]{8}')
+        && request.resource.data.keys().hasOnly(['owner']) && request.resource.data.owner == me()
+        && getAfter(/databases/$(database)/documents/profiles/$(me())).data.code == code;
+    }
+    match /profiles/{id} {
+      function profile(d) {
+        return d.keys().hasOnly(['alias','code']) && name(d.alias) && d.alias.matches('.*[^ ].*')
+          && d.code is string && d.code.matches('[A-Z2-9]{8}');
+      }
+      allow get: if signed() && (id == me() || linked(id,me(),true) ||
+        (exists(/databases/$(database)/documents/links/$(me() + '_' + id))
+        && (get(/databases/$(database)/documents/links/$(me() + '_' + id)).data.accepted
+          || get(/databases/$(database)/documents/links/$(me() + '_' + id)).data.members[0] == id)));
+      allow create: if signed() && id == me() && validUid(id) && profile(request.resource.data)
+        && getAfter(/databases/$(database)/documents/friendCodes/$(request.resource.data.code)).data.owner == id;
+      allow update: if signed() && id == me() && profile(request.resource.data)
+        && request.resource.data.code == resource.data.code;
+      match /inbox/{message} {
+        function lobby(code) {
+          let room = get(/databases/$(database)/documents/groupRooms/$(code)).data;
+          return room.owner == me() && !room.started && !(id in room.names)
+            && request.time < room.created + duration.value(2,'h');
+        }
+        function validMail(d) {
+          return d.keys().hasOnly(['sender','sent','kind','room','item','title'])
+            && d.sender == me() && d.sent == request.time && d.item is int && d.title is string
+            && ((d.kind == 'room' && message == me() + '_room' && d.item == 0 && d.title == ''
+              && d.room is string && d.room.matches('[0-9]{6}') && lobby(d.room))
+            || (d.kind in ['tv','movie'] && d.room == '' && d.title.size() > 0 && d.title.size() <= 200
+              && d.item > 0 && d.item <= 2147483647 && message == me() + '_' + d.kind + string(d.item)));
+        }
+        allow get, delete: if signed() && id == me();
+        allow list: if signed() && id == me() && request.query.limit <= 50;
+        allow create, update: if signed() && validUid(id) && friends(me(),id) && validMail(request.resource.data);
+      }
+    }
+    match /presence/{id} {
+      allow get: if signed() && (me() == id || friends(me(),id));
+      allow create, update: if signed() && me() == id
+        && request.resource.data.keys().hasOnly(['seen']) && request.resource.data.seen == request.time;
+    }
 
     match /links/{link} {
       function valid(d) {

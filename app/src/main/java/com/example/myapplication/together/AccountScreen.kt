@@ -47,20 +47,20 @@ internal fun Login(vm: TogetherViewModel) {
 }
 
 @Composable
-internal fun Account(vm: TogetherViewModel) {
+internal fun Account(vm: TogetherViewModel, open: (Int, com.example.myapplication.data.model.MediaType) -> Unit) {
     val uid = vm.uid ?: return
     var other by rememberSaveable(uid) { mutableStateOf("") }
     Heading("Cześć, ${vm.nickname}")
     Button({ vm.go(Page.SETUP) }, Modifier.fillMaxWidth(), enabled = !vm.busy) { Text("Utwórz pokój online") }
     OutlinedButton({ vm.go(Page.JOIN) }, Modifier.fillMaxWidth(), enabled = !vm.busy) { Text("Dołącz z kodem") }
+    Inbox(vm, open)
     HorizontalDivider()
     Text("Znajomi", style = MaterialTheme.typography.titleLarge)
-    Text("Wymieńcie się ID. Przyjęcie zaproszenia nie udostępnia biblioteki ani historii.")
-    Text("Twoje ID: $uid")
-    CopyValue("Kopiuj moje ID", uid)
+    Profile(vm)
+    Text("Status online oznacza aktywność w ciągu ostatnich 2 minut. Biblioteka i historia pozostają na telefonie.")
     OutlinedTextField(other, { other = it.trim().take(128) }, Modifier.fillMaxWidth(),
         label = { Text("ID znajomego") }, singleLine = true)
-    Button({ vm.invite(other); other = "" }, enabled = !vm.busy && other != uid && other.length >= 10) {
+    Button({ vm.invite(other); other = "" }, enabled = !vm.busy && other != uid && (other.length == 8 || other.length >= 10) && !other.equals(vm.social.code, true)) {
         Text("Zaproś do znajomych")
     }
     vm.links.forEach { link ->
@@ -72,7 +72,9 @@ internal fun Account(vm: TogetherViewModel) {
                     incoming -> "Otrzymane zaproszenie"
                     else -> "Zaproszenie wysłane"
                 }, color = MaterialTheme.colorScheme.primary)
-                Text(if (incoming) link.from else link.to)
+                val id = link.other(uid)
+                Text(vm.social.label(id) + if (link.accepted && vm.social.online(id)) " · online" else "")
+                if (link.accepted) TextButton({ vm.history(id) }) { Text("Wspólne dopasowania") }
                 Row {
                     if (incoming && !link.accepted) {
                         TextButton({ vm.respond(link, true) }, enabled = !vm.busy) { Text("Przyjmij") }
