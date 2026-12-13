@@ -24,13 +24,15 @@ fun MovieCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     releaseDateBadge: String? = null,
-    onRemove: (() -> Unit)? = null
+    onRemove: (() -> Unit)? = null,
+    reason: String? = null
 ) {
     val colors = MaterialTheme.colorScheme
     Card(
         onClick = onClick,
         modifier = modifier.padding(8.dp).fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.08f)),
         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)
     ) {
         Box(
@@ -44,6 +46,13 @@ fun MovieCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
+            if (!releaseDateBadge.isNullOrBlank()) {
+                Text(releaseDateBadge, color = Color.White, style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
+                        .background(Color(0xE010111D), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp))
+            }
             if (onRemove != null) {
                 FilledIconButton(
                     onClick = onRemove,
@@ -57,17 +66,7 @@ fun MovieCard(
                 }
             }
         }
-        Column(Modifier.padding(12.dp)) {
-            if (!releaseDateBadge.isNullOrBlank()) {
-                Text(
-                    releaseDateBadge,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(4.dp))
-            }
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(
                 title,
                 style = MaterialTheme.typography.titleSmall,
@@ -76,6 +75,11 @@ fun MovieCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+            if (reason != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(reason, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+                    minLines = 2, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

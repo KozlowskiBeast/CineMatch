@@ -1,6 +1,12 @@
 package com.example.myapplication.ui.navigation
 
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -49,21 +55,25 @@ fun AppNavigation(settings: com.example.myapplication.ui.viewmodel.SettingsViewM
             showSplash = false
         })
     } else {
-        Scaffold(
-            bottomBar = {
-                // Ukrywamy bottom bar jeśli jesteśmy na ekranie szczegółów lub ekranie dodawania znajomego
-                if (currentRoute?.startsWith("detail") != true) {
-                    BottomNavigationBar(navController)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = maxWidth >= 720.dp && maxHeight >= 420.dp
+            val show = currentRoute?.startsWith("detail") != true
+            Scaffold(
+                bottomBar = { if (show && !wide) Destinations(navController, false) }
+            ) { padding ->
+                Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                    if (show && wide) Destinations(navController, true)
+                    Box(Modifier.weight(1f)) {
+                        NavHostContainer(navController, PaddingValues(0.dp), settings)
+                    }
                 }
             }
-        ) { innerPadding ->
-            NavHostContainer(navController = navController, innerPadding = innerPadding, settings = settings)
         }
     }
 }
 
 @Composable
-fun BottomNavigationBar(navController: NavHostController) {
+private fun Destinations(navController: NavHostController, rail: Boolean) {
     val items = listOf(
         BottomNavItem.Search,
         BottomNavItem.Match,
@@ -71,27 +81,38 @@ fun BottomNavigationBar(navController: NavHostController) {
         BottomNavItem.Settings
     )
     
-    NavigationBar {
-        val navBackStackEntry by navController.currentBackStackEntryAsState()
-        val currentRoute = navBackStackEntry?.destination?.route
-
-        items.forEach { item ->
-            NavigationBarItem(
-                icon = { Icon(imageVector = item.icon, contentDescription = item.title) },
-                label = { Text(text = item.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-                selected = currentRoute == item.route,
-                onClick = {
-                    if (item == BottomNavItem.Search && currentRoute == item.route) {
-                        navBackStackEntry?.savedStateHandle?.set("refreshDiscover", true)
-                    } else navController.navigate(item.route) {
-                        popUpTo(navController.graph.startDestinationId) {
-                            saveState = true
-                        }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
+    val entry by navController.currentBackStackEntryAsState()
+    val current = entry?.destination?.route
+    fun select(item: BottomNavItem) {
+        if (current == item.route) {
+            if (item == BottomNavItem.Search) entry?.savedStateHandle?.set("refreshDiscover", true)
+            return
+        }
+        navController.navigate(item.route) {
+            popUpTo(navController.graph.startDestinationId) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+    val color = MaterialTheme.colorScheme.surfaceContainer
+    if (rail) {
+        NavigationRail(containerColor = color, modifier = Modifier.width(104.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 20.dp),
+                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items.forEach { item ->
+                    NavigationRailItem(selected = current == item.route, onClick = { select(item) },
+                        icon = { Icon(item.icon, null) }, label = { Text(item.title) })
                 }
-            )
+            }
+        }
+    } else {
+        NavigationBar(containerColor = color) {
+            items.forEach { item ->
+                NavigationBarItem(selected = current == item.route, onClick = { select(item) },
+                    icon = { Icon(item.icon, null) },
+                    label = { Text(item.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) })
+            }
         }
     }
 }

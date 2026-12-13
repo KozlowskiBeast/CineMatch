@@ -83,12 +83,7 @@ fun HistoryScreen(
 
         val saved by viewModel.saved.collectAsState()
         val liked by viewModel.liked.collectAsState()
-        Text(
-            "Biblioteka",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
-        )
+        com.example.myapplication.ui.components.CineHeading("Biblioteka", Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp))
         androidx.compose.foundation.lazy.LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -217,20 +212,13 @@ fun HistoryScreen(
                         ) {
                             items(recommendedMovies, key = { it.movie.key }) { suggestion ->
                                 val movie = suggestion.movie
-                                Column {
-                                    MovieCard(
-                                        title = movie.title,
-                                        releaseDateBadge = movie.badge,
-                                        posterPath = movie.posterPath,
-                                        onClick = { onMovieClick(movie.id, movie.type) }
-                                    )
-                                    Text(
-                                        suggestion.reason,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 12.dp)
-                                    )
-                                }
+                                MovieCard(
+                                    title = movie.title,
+                                    releaseDateBadge = movie.badge,
+                                    posterPath = movie.posterPath,
+                                    reason = suggestion.reason,
+                                    onClick = { onMovieClick(movie.id, movie.type) }
+                                )
                             }
                         }
                     }

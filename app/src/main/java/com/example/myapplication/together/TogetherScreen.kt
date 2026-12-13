@@ -1,8 +1,6 @@
 package com.example.myapplication.together
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -16,7 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -66,7 +63,7 @@ fun TogetherScreen(
     }
     key(page, vm.local?.finished, vm.round?.number, vm.round?.finished) {
         Column(
-            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (page != Page.HOME) {
@@ -79,13 +76,13 @@ fun TogetherScreen(
             vm.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             when (page) {
                 Page.HOME -> {
-                    Heading("Match")
+                    com.example.myapplication.ui.components.CineHeading("Match")
                     Text("Co dziś oglądacie?", style = MaterialTheme.typography.titleLarge)
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Icon(Icons.Default.Favorite, null, Modifier.size(36.dp))
                             Text("Razem na jednym telefonie", style = MaterialTheme.typography.titleLarge)
-                            Text("Każde z Was ocenia te same tytuły. Na końcu zobaczycie, które tytuły wybrali wszyscy.")
+                            Text("Przekazujcie sobie telefon i oceniajcie te same tytuły. Wybierzcie głosowanie jednomyślne lub próg 70%.")
                             Button({ vm.go(Page.SETUP) }, Modifier.fillMaxWidth()) { Text("Utwórz pokój lokalny") }
                         }
                     }
@@ -300,9 +297,7 @@ private fun Voting(deck: List<Pick>, player: String, index: Int, vm: TogetherVie
 @Composable
 private fun Results(matches: List<Pick>, players: String, open: (Int, MediaType) -> Unit, vm: TogetherViewModel) {
     if (matches.isNotEmpty()) {
-        val scale = remember { Animatable(0.2f) }
-        LaunchedEffect(Unit) { scale.animateTo(1f, spring(dampingRatio = 0.45f)) }
-        Icon(Icons.Default.Favorite, null, Modifier.size(72.dp).scale(scale.value), tint = MaterialTheme.colorScheme.primary)
+        com.example.myapplication.ui.components.MatchCelebration()
         Heading("Mamy dopasowanie!")
         Text("$players · wspólne wybory: ${matches.size}")
         matches.forEach { pick ->

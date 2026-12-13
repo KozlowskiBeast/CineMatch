@@ -62,6 +62,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel
 ) {
     val isDarkTheme by viewModel.isDarkTheme.collectAsState()
+    val palette by viewModel.palette.collectAsState()
     val netflixEnabled by viewModel.netflixEnabled.collectAsState()
     val hboEnabled by viewModel.hboEnabled.collectAsState()
     val disneyEnabled by viewModel.disneyEnabled.collectAsState()
@@ -155,12 +156,7 @@ fun SettingsScreen(
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
         ) {
-            Text(
-                "Profil",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 16.dp, top = 16.dp)
-            )
+            com.example.myapplication.ui.components.CineHeading("Profil", Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp))
             Spacer(modifier = Modifier.height(16.dp))
             ProfileCard(
                 username = username,
@@ -187,13 +183,15 @@ fun SettingsScreen(
                 }
             }
             Spacer(Modifier.height(20.dp))
-            SettingsSectionHeader(title = "Ustawienia")
+            SettingsSectionHeader(title = "Wygląd")
             SettingsSwitchItem(
                 icon = Icons.Default.Palette,
                 title = "Ciemny motyw",
                 checked = isDarkTheme,
                 onCheckedChange = viewModel::setDarkTheme
             )
+            PalettePicker(palette, isDarkTheme, viewModel::setPalette)
+            SettingsSectionHeader(title = "Ustawienia")
             SettingsClickableItem(
                 icon = Icons.Default.SmartDisplay,
                 title = "Platformy i treści",
