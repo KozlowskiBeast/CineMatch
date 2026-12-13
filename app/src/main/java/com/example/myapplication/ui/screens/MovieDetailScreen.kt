@@ -61,7 +61,8 @@ fun MovieDetailScreen(
     movieId: Int,
     type: MediaType,
     onBackClick: () -> Unit,
-    viewModel: MovieDetailViewModel = hiltViewModel()
+    viewModel: MovieDetailViewModel = hiltViewModel(),
+    social: com.example.myapplication.together.TogetherViewModel? = null
 ) {
     val movieDetails by viewModel.movieDetails.collectAsState()
     val watchProviders by viewModel.watchProviders.collectAsState()
@@ -202,6 +203,12 @@ fun MovieDetailScreen(
                                 Text(if (saved) "Usuń z listy do obejrzenia" else "+ Do obejrzenia")
                             }
                             Spacer(Modifier.height(12.dp))
+                        }
+
+                        social?.let {
+                            com.example.myapplication.together.FriendPicker(
+                                it, com.example.myapplication.together.Pick(movieId, type, details.title)
+                            )
                         }
 
                         // 3. GATUNKI

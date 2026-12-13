@@ -18,5 +18,6 @@ data class MatchRecord(
     val time: Long,
     val players: Int,
     val majority: Boolean,
-    val matches: List<Pick>
+    val matches: List<Pick>,
+    val participants: List<String>? = null
 )

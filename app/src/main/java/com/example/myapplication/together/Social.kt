@@ -1,0 +1,156 @@
+package com.example.myapplication.together
+
+import androidx.compose.runtime.*
+import com.example.myapplication.data.model.MediaType
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.tasks.await
+import java.security.SecureRandom
+
+data class Notice(val id: String, val sender: String, val code: String, val pick: Pick?, val time: Long)
+
+class Social {
+    private val db get() = FirebaseFirestore.getInstance()
+    private val profiles get() = db.collection("profiles")
+    private val codes get() = db.collection("friendCodes")
+    private fun inbox(id: String) = db.collection("profiles").document(id).collection("inbox")
+    private fun presence(id: String) = db.collection("presence").document(id)
+    var code by mutableStateOf("")
+        private set
+    var alias by mutableStateOf("")
+        private set
+    var notices by mutableStateOf(emptyList<Notice>())
+        private set
+    var problem by mutableStateOf<String?>(null)
+        private set
+    var now by mutableLongStateOf(System.currentTimeMillis())
+        private set
+    private val names = mutableStateMapOf<String, String>()
+    private val active = mutableStateMapOf<String, Long>()
+    private val watchers = mutableMapOf<String, List<ListenerRegistration>>()
+    private var session: String? = null
+
+    fun label(id: String) = names[id] ?: "Kinoman · ${id.takeLast(4)}"
+    fun online(id: String) = now - (active[id] ?: 0L) < 120_000L
+
+    private suspend fun register(id: String) {
+        val ref = profiles.document(id)
+        val doc = ref.get(Source.SERVER).await()
+        if (doc.exists()) {
+            code = requireNotNull(doc.getString("code"))
+            alias = requireNotNull(doc.getString("alias"))
+            return
+        }
+        val rng = SecureRandom()
+        val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val token = (1..8).map { chars[rng.nextInt(chars.length)] }.joinToString("")
+        val user = FirebaseAuth.getInstance().currentUser
+        val nick = user?.takeIf { it.providerData.none { p -> p.providerId == "google.com" } }
+            ?.displayName?.trim()?.take(24)?.takeIf { it.isNotBlank() } ?: "Kinoman ${token.takeLast(4)}"
+        db.runBatch {
+            it.set(codes.document(token), mapOf("owner" to id))
+            it.set(ref, mapOf("code" to token, "alias" to nick))
+        }.await()
+        code = token
+        alias = nick
+    }
+
+    suspend fun rename(id: String, name: String) {
+        profiles.document(id).update("alias", name.trim()).await()
+        alias = name.trim()
+    }
+
+    suspend fun resolve(token: String): String =
+        requireNotNull(codes.document(token.uppercase()).get(Source.SERVER).await().getString("owner"))
+
+    private fun contacts(id: String, links: List<Link>) {
+        val ids = links.filter { it.accepted || it.to == id }.map { it.other(id) }.toSet()
+        watchers.keys.toList().filter { it !in ids || (watchers[it]?.size == 1 &&
+            links.any { link -> link.other(id) == it && link.accepted }) }.forEach { key ->
+            watchers.remove(key)?.forEach { it.remove() }
+            names.remove(key)
+            active.remove(key)
+        }
+        for (key in ids - watchers.keys) {
+            val listeners = mutableListOf(profiles.document(key).addSnapshotListener { doc, _ ->
+                if (session == id) doc?.getString("alias")?.let { names[key] = it }
+            })
+            if (links.any { it.other(id) == key && it.accepted }) {
+                listeners += presence(key).addSnapshotListener { doc, _ ->
+                    if (session == id) active[key] = doc?.getTimestamp("seen")?.toDate()?.time ?: 0L
+                }
+            }
+            watchers[key] = listeners
+        }
+    }
+
+    suspend fun connect(id: String, cloud: Online, update: (List<Link>) -> Unit) = coroutineScope {
+        session = id
+        problem = null
+        val friends = cloud.observeLinks({ problem = "Nie udało się pobrać znajomych." }) {
+            if (session == id) {
+                update(it)
+                contacts(id, it)
+            }
+        }
+        val mail = inbox(id).orderBy("sent", Query.Direction.DESCENDING).limit(50)
+            .addSnapshotListener { docs, error ->
+                if (session != id) return@addSnapshotListener
+                if (error != null) problem = "Nie można odczytać wiadomości. Sprawdź reguły Firebase."
+                notices = docs?.documents.orEmpty().mapNotNull { doc ->
+                    val sender = doc.getString("sender") ?: return@mapNotNull null
+                    val time = doc.getTimestamp("sent")?.toDate()?.time ?: return@mapNotNull null
+                    val pick = if (doc.getString("kind") == "room") null else Pick(
+                        doc.getLong("item")?.toInt() ?: return@mapNotNull null,
+                        if (doc.getString("kind") == "tv") MediaType.TV else MediaType.MOVIE,
+                        doc.getString("title").orEmpty()
+                    )
+                    Notice(doc.id, sender, doc.getString("room").orEmpty(), pick, time)
+                }
+            }
+        try {
+            while (isActive) {
+                now = System.currentTimeMillis()
+                try {
+                    if (code.isBlank()) register(id)
+                    presence(id).set(mapOf("seen" to FieldValue.serverTimestamp())).await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    problem = "Nie udało się zsynchronizować profilu. Sprawdź połączenie i reguły Firebase."
+                }
+                delay(60_000)
+            }
+        } finally {
+            session = null
+            friends.remove()
+            mail.remove()
+            watchers.values.flatten().forEach { it.remove() }
+            watchers.clear()
+            names.clear()
+            active.clear()
+            update(emptyList())
+            notices = emptyList()
+            code = ""
+            alias = ""
+        }
+    }
+
+    suspend fun send(sender: String, recipients: Set<String>, room: String = "", pick: Pick? = null) {
+        require(recipients.isNotEmpty())
+        val data = mapOf("sender" to sender, "sent" to FieldValue.serverTimestamp(),
+            "kind" to (pick?.type?.path ?: "room"), "room" to room,
+            "item" to (pick?.id ?: 0), "title" to pick?.title.orEmpty().take(200))
+        db.runBatch { batch ->
+            recipients.forEach { id ->
+                val key = sender + "_" + (pick?.let { it.type.path + it.id } ?: "room")
+                batch.set(inbox(id).document(key), data)
+            }
+        }.await()
+    }
+
+    suspend fun dismiss(id: String, notice: Notice) = inbox(id).document(notice.id).delete().await()
+}
+
+fun Link.other(me: String) = if (from == me) to else from

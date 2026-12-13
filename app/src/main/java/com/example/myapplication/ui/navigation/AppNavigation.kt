@@ -9,6 +9,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import com.example.myapplication.data.model.MediaType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import com.example.myapplication.together.TogetherViewModel
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +98,14 @@ fun BottomNavigationBar(navController: NavHostController) {
 
 @Composable
 fun NavHostContainer(navController: NavHostController, innerPadding: PaddingValues, settings: com.example.myapplication.ui.viewmodel.SettingsViewModel) {
+    val social: TogetherViewModel = hiltViewModel()
+    val owner = LocalView.current.findViewTreeLifecycleOwner()
+    val uid = social.uid
+    LaunchedEffect(uid, owner) {
+        if (uid != null) owner?.lifecycle?.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            social.connect(uid)
+        }
+    }
     NavHost(
         navController = navController,
         startDestination = BottomNavItem.Search.route,
@@ -112,7 +127,7 @@ fun NavHostContainer(navController: NavHostController, innerPadding: PaddingValu
             })
         }
         composable(BottomNavItem.Match.route) {
-            TogetherScreen(onMovieClick = { movieId, type ->
+            TogetherScreen(vm = social, onMovieClick = { movieId, type ->
                 navController.navigate("detail/${type.name}/$movieId")
             })
         }
@@ -128,6 +143,7 @@ fun NavHostContainer(navController: NavHostController, innerPadding: PaddingValu
         ) { backStackEntry ->
             val movieId = backStackEntry.arguments?.getInt("movieId") ?: 0
             MovieDetailScreen(
+                social = social,
                 movieId = movieId,
                 type = MediaType.valueOf(requireNotNull(backStackEntry.arguments?.getString("type"))),
                 onBackClick = { navController.popBackStack() }
