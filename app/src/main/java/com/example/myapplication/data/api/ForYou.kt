@@ -1,0 +1,101 @@
+package com.example.myapplication.data.api
+
+import android.content.Context
+import com.example.myapplication.data.local.dao.MovieDao
+import com.example.myapplication.data.model.MediaType
+import com.example.myapplication.data.model.Movie
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import javax.inject.Inject
+
+data class Suggestion(val movie: Movie, val reason: String)
+
+class ForYou @Inject constructor(
+    private val dao: MovieDao,
+    private val api: TmdbApi,
+    private val catalog: PolishCatalog,
+    private val rotation: Rotation,
+    @ApplicationContext context: Context
+) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    fun platforms() = prefs.getStringSet("discoveryPlatforms", emptySet()).orEmpty()
+        .mapNotNull { it.toIntOrNull() }.toSet()
+
+    private data class Seed(val id: Int, val type: MediaType, val weight: Int, val reason: String) {
+        val key get() = "${type.path}/$id"
+    }
+
+    suspend fun load(previous: List<Movie>): List<Suggestion> = coroutineScope {
+        val watched = dao.getWatchedMovies().first()
+        val decisions = dao.getMatchedMovies().first()
+        val genres = dao.getFavoriteGenres().first().associate { it.id to it.name }
+        val platforms = platforms()
+        val watchedKeys = watched.map { "${it.type.path}/${it.id}" }.toSet()
+        val ratedKeys = watched.filter { it.userRating != null }.map { "${it.type.path}/${it.id}" }.toSet()
+        val rejected = decisions.filter { it.matchType == "REJECT" }.map { "${it.type.path}/${it.id}" }.toSet()
+        val excluded = watchedKeys + decisions.map { "${it.type.path}/${it.id}" }
+        val rated = watched.mapNotNull {
+            val rating = it.userRating ?: return@mapNotNull null
+            if (rating < 7f || "${it.type.path}/${it.id}" in rejected) return@mapNotNull null
+            Seed(it.id, it.type, rating.toInt(), "Twoja ocena · ${it.title} ($rating/10)")
+        }.sortedByDescending { it.weight }
+        val liked = decisions.mapNotNull {
+            val superLike = it.matchType == "SUPER_LIKE"
+            if (!superLike && it.matchType != "LIKE") return@mapNotNull null
+            Seed(it.id, it.type, if (superLike) 9 else 6,
+                (if (superLike) "Superpolubienie" else "Polubienie") + " · ${it.title}")
+        }.filterNot { it.key in ratedKeys }.sortedByDescending { it.weight }
+        // Reserve room for both sources even when there are many high ratings.
+        val seeds = (rated.take(2) + liked.take(2) + rated + liked).distinctBy { it.key }.take(4)
+        val sources = seeds.map { seed ->
+            async {
+                val results = try {
+                    api.getRecommendationsForMovie(seed.id, seed.type.path).results
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                results.distinctBy { it.key }.filter { it.key !in excluded }.map { it to seed }
+            }
+        }.awaitAll().flatten().groupBy { it.first.key }
+        val recent = rotation.history(Shelf.RECOMMENDED).toSet()
+        val last = previous.map { it.key }.toSet()
+        fun favorite(movie: Movie) = movie.genreIds.orEmpty().firstNotNullOfOrNull { genres[it] }
+        val candidates = sources.values.map { it.first().first }
+        fun reasons(movie: Movie) = sources.getValue(movie.key).map { it.second }
+        val ranked = candidates.shuffled().sortedByDescending { movie ->
+            reasons(movie).sumOf { it.weight } + (if (favorite(movie) != null) 8 else 0) -
+                (if (movie.key in last) 60 else if (movie.key in recent) 10 else 0)
+        }
+        val verified = catalog.verify(ranked.take(16), platforms)
+        val results = verified.map { movie ->
+            val reason = reasons(movie).maxBy { it.weight }.reason
+            Suggestion(movie, listOfNotNull(favorite(movie), reason).joinToString(" · "))
+        }.toMutableList()
+        rotation.remember(Shelf.RECOMMENDED, verified)
+
+        suspend fun supplement(ids: Set<Int>) {
+            if (results.size >= 20) return
+            val batch = catalog.load(Browse(platforms = platforms, anyGenres = ids), Shelf.RECOMMENDED,
+                previous, excluded = excluded + results.map { it.movie.key }, size = 20 - results.size)
+            results += batch.items.map { movie ->
+                val reason = favorite(movie)?.let { "Ulubiony gatunek · $it" }
+                    ?: when {
+                        movie.inCinema -> "Teraz w polskich kinach"
+                        platforms.isNotEmpty() -> "Dostępne na Twoich platformach"
+                        else -> "Popularne · VOD w Polsce"
+                    }
+                Suggestion(movie, reason)
+            }
+        }
+        if (genres.isNotEmpty()) supplement(genres.keys)
+        if (results.size < 8 || genres.isEmpty()) supplement(emptySet())
+        results
+    }
+}

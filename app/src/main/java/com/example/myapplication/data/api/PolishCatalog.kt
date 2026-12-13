@@ -32,7 +32,8 @@ data class Browse(
     val current: Boolean = false,
     val query: String = "",
     val platforms: Set<Int> = emptySet(),
-    val discovery: Discovery = Discovery.POPULAR
+    val discovery: Discovery = Discovery.POPULAR,
+    val anyGenres: Set<Int> = emptySet()
 ) {
     fun accepts(movie: Movie, today: String): Boolean {
         val date = movie.releaseDate ?: return false
@@ -40,7 +41,8 @@ data class Browse(
             movie.title.isNotBlank() && !movie.overview.isNullOrBlank() && !movie.posterPath.isNullOrBlank() &&
             date.length == 10 && date <= today && movie.voteAverage.toFloat() in ratings &&
             (years == null || date.take(4).toFloatOrNull()?.let { it in years } == true) &&
-            movie.genreIds.orEmpty().containsAll(genres)
+            movie.genreIds.orEmpty().containsAll(genres) &&
+            (anyGenres.isEmpty() || movie.genreIds.orEmpty().any { it in anyGenres })
     }
 }
 
@@ -155,7 +157,8 @@ class PolishCatalog @Inject constructor(
                 Discovery.NEW -> if (type == MediaType.TV) "first_air_date.desc" else "primary_release_date.desc"
                 Discovery.POPULAR -> null
             },
-            genreIds = request.genres.takeIf { it.isNotEmpty() }?.joinToString(","),
+            genreIds = request.anyGenres.takeIf { it.isNotEmpty() }?.joinToString("|")
+                ?: request.genres.takeIf { it.isNotEmpty() }?.joinToString(","),
             voteAverageGte = if (defaults) 5f else request.ratings.start,
             voteAverageLte = request.ratings.endInclusive,
             votes = if (request.discovery == Discovery.TOP) 200 else if (defaults) 50 else null,

@@ -79,6 +79,15 @@ interface MovieDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFavoriteGenre(genre: FavoriteGenreEntity)
 
+    @Query("DELETE FROM favorite_genres")
+    suspend fun clearFavoriteGenres()
+
+    @Transaction
+    suspend fun replaceFavoriteGenres(genres: List<FavoriteGenreEntity>) {
+        clearFavoriteGenres()
+        genres.forEach { insertFavoriteGenre(it) }
+    }
+
     @Delete
     suspend fun deleteFavoriteGenre(genre: FavoriteGenreEntity)
 }

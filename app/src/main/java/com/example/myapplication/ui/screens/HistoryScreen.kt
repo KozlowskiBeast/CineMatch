@@ -94,10 +94,10 @@ fun HistoryScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val sections = listOf(
+                HistoryTab.RECOMMENDED to "Dla Ciebie",
                 HistoryTab.SAVED to "Do obejrzenia (${saved.size})",
                 HistoryTab.WATCHED to "Obejrzane (${watchedMovies.size})",
                 HistoryTab.LIKED to "Polubione (${liked.size})",
-                HistoryTab.RECOMMENDED to "Dla Ciebie"
             )
             sections.forEach { (tab, label) ->
                 item {
@@ -153,6 +153,16 @@ fun HistoryScreen(
             }
             return@Column
         }
+        if (selectedTab == HistoryTab.RECOMMENDED) {
+            androidx.compose.runtime.LaunchedEffect(viewModel) { viewModel.observeSuggestions() }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                FavoriteGenres(viewModel)
+                TextButton(onClick = viewModel::refresh, enabled = !isLoading && !isRefreshing) {
+                    Text("Odśwież")
+                }
+            }
+        }
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { viewModel.refresh() },
@@ -205,13 +215,22 @@ fun HistoryScreen(
                             contentPadding = PaddingValues(8.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            items(recommendedMovies) { movie ->
-                                MovieCard(
-                                    title = movie.title,
-                                    releaseDateBadge = movie.badge,
-                                    posterPath = movie.posterPath,
-                                    onClick = { onMovieClick(movie.id, movie.type) }
-                                )
+                            items(recommendedMovies, key = { it.movie.key }) { suggestion ->
+                                val movie = suggestion.movie
+                                Column {
+                                    MovieCard(
+                                        title = movie.title,
+                                        releaseDateBadge = movie.badge,
+                                        posterPath = movie.posterPath,
+                                        onClick = { onMovieClick(movie.id, movie.type) }
+                                    )
+                                    Text(
+                                        suggestion.reason,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 12.dp)
+                                    )
+                                }
                             }
                         }
                     }
