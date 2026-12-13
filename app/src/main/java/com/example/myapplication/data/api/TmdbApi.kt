@@ -59,10 +59,23 @@ interface TmdbApi {
         @Query("page") page: Int = 1
     ): MovieResponse
 
+    @GET("watch/providers/{type}")
+    suspend fun platforms(
+        @Path("type") type: String,
+        @Query("watch_region") region: String = "PL",
+        @Query("language") language: String = "pl-PL"
+    ): com.example.myapplication.data.model.PlatformList
+
     @GET("discover/{type}")
     suspend fun discoverMovies(
         @Path("type") type: String,
         @QueryMap dates: Map<String, String>,
+        @Query("watch_region") region: String = "PL",
+        @Query("with_watch_providers") providers: String? = null,
+        @Query("sort_by") order: String? = null,
+        @Query("with_watch_monetization_types") offers: String = "flatrate|free|ads|rent|buy",
+        @Query("include_adult") adult: Boolean = false,
+        @Query("vote_count.gte") votes: Int? = null,
         @Query("with_genres") genreIds: String? = null,
         @Query("vote_average.gte") voteAverageGte: Float? = null,
         @Query("vote_average.lte") voteAverageLte: Float? = null,

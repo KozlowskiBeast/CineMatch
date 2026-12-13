@@ -47,6 +47,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.example.myapplication.data.model.MediaType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -70,8 +72,18 @@ import kotlinx.coroutines.launch
 @Composable
 fun SearchScreen(
     onMovieClick: (Int, MediaType) -> Unit,
-    viewModel: SearchViewModel = hiltViewModel()
+    viewModel: SearchViewModel = hiltViewModel(),
+    refreshRequested: Boolean = false,
+    onRefreshHandled: () -> Unit = {}
 ) {
+    val grid = rememberLazyGridState()
+    LaunchedEffect(refreshRequested) {
+        if (refreshRequested) {
+            grid.requestScrollToItem(0)
+            viewModel.refresh()
+            onRefreshHandled()
+        }
+    }
     val genres by viewModel.genres.collectAsState()
     val movies by viewModel.movies.collectAsState()
     val selectedGenreIds by viewModel.selectedGenreIds.collectAsState()
@@ -92,14 +104,33 @@ fun SearchScreen(
 
     val mediaType by viewModel.mediaType.collectAsState()
     val activeFilterCount = viewModel.getActiveFilterCount()
+    val platforms by viewModel.platforms.collectAsState()
+    val discovery by viewModel.discovery.collectAsState()
+    var customize by rememberSaveable { mutableStateOf(false) }
+    if (customize) DiscoverySheet(viewModel) {
+        customize = false
+        grid.requestScrollToItem(0)
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
 
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Odkrywaj", style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton({ customize = true }) {
+                Text(if (platforms.isEmpty()) "Moje VOD" else "Moje VOD (${platforms.size})")
+            }
+        }
+        val source = if (platforms.isEmpty()) "Kina i VOD" else "Moje VOD"
+        val section = when {
+            searchQuery.isNotBlank() -> "Wyniki"
+            categoryMode == SearchCategoryMode.NOW_PLAYING -> "Teraz"
+            else -> discovery.label
+        }
         Text(
-            "Odkrywaj",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
+            "$section · $source w Polsce · JustWatch",
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 16.dp)
         )
         OutlinedTextField(
             value = searchQuery,
@@ -141,7 +172,8 @@ fun SearchScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            if (mediaType != null && searchQuery.isBlank() && activeFilterCount == 0) {
+            if (mediaType != null && searchQuery.isBlank() && activeFilterCount == 0 &&
+                (mediaType == MediaType.TV || platforms.isEmpty())) {
                 val current = categoryMode == SearchCategoryMode.NOW_PLAYING
                 FilterChip(
                     selected = current,
@@ -196,26 +228,25 @@ fun SearchScreen(
                         Text("$error Spróbuj ponownie")
                     }
                 } else if (movies.isEmpty()) {
-                    Text(
-                        text = "Brak tytułów spełniających kryteria.",
-                        style = MaterialTheme.typography.bodyLarge,
+                    Button(
+                        enabled = !appending && !isRefreshing,
+                        onClick = { if (hasMore) viewModel.loadMore() else viewModel.refresh() },
                         modifier = Modifier.align(Alignment.Center)
-                    )
+                    ) {
+                        Text(if (hasMore) "Sprawdź kolejne wyniki" else "Brak wyników w Polsce. Odśwież")
+                    }
                 } else {
                     LazyVerticalGrid(
+                        state = grid,
                         columns = GridCells.Adaptive(148.dp),
                         contentPadding = PaddingValues(8.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(movies, key = { it.key }) { movie ->
-                            val cinemaBadge = if (mediaType == MediaType.MOVIE && searchQuery.isBlank() && categoryMode == SearchCategoryMode.NOW_PLAYING) {
-                                "Premiera: ${movie.releaseDate ?: "Brak daty"}"
-                            } else null
-
                             MovieCard(
                                 title = movie.title,
                                 posterPath = movie.posterPath,
-                                releaseDateBadge = cinemaBadge ?: movie.badge,
+                                releaseDateBadge = movie.badge,
                                 onClick = { onMovieClick(movie.id, movie.type) }
                             )
                         }

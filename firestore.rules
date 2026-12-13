@@ -1,4 +1,8 @@
 rules_version = '2';
+// groupRooms/{code}: immutable owner, creation timestamp, deck JSON and count.
+// number increments on replay, majority selects 70% consensus. Both default for old rooms.
+// names and votes are maps keyed by Firebase UID. Only the owner starts the round.
+// rooms and links retain the original two-player and contact schemas.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null; }
@@ -23,6 +27,74 @@ service cloud.firestore {
         && resource.data.members[1] == me() && !resource.data.accepted
         && request.resource.data.accepted && request.resource.data.members == resource.data.members;
       allow delete: if signed() && me() in resource.data.members;
+    }
+
+    match /groupRooms/{code} {
+      function active(d) { return request.time < d.created + duration.value(2, 'h'); }
+      function valid(d) {
+        let fields = ['owner','names','votes','created','started','count','deck'];
+        return d.keys().hasOnly(fields.concat(['number','majority'])) && d.keys().hasAll(fields)
+          && d.get('number', 1) is int && d.get('majority', false) is bool
+          && code.matches('[0-9]{6}') && validUid(d.owner)
+          && d.created is timestamp && d.started is bool
+          && d.count is int && d.count >= 1 && d.count <= 30
+          && d.deck is string && d.deck.size() > 0 && d.deck.size() <= 16000
+          && d.names is map && d.votes is map && d.owner in d.names
+          && d.names.size() <= 10 && d.names.keys().toSet() == d.votes.keys().toSet();
+      }
+      function newPlayer(d) {
+        return validUid(me()) && name(d.names[me()]) && d.names[me()].matches('.*[^ ].*')
+          && d.votes[me()] == '';
+      }
+      function ownFields(a,b) {
+        return b.diff(a).affectedKeys().hasOnly(['names','votes'])
+          && b.names.diff(a.names).affectedKeys().hasOnly([me()])
+          && b.votes.diff(a.votes).affectedKeys().hasOnly([me()]);
+      }
+      function membership(a,b) {
+        return ownFields(a,b) && (
+          (!a.started && !(me() in a.names) && newPlayer(b))
+          || (me() != a.owner && me() in a.names && !(me() in b.names)));
+      }
+      function start(a,b) {
+        return me() == a.owner && !a.started && b.started && a.names.size() >= 2
+          && b.diff(a).affectedKeys().hasOnly(['started']);
+      }
+      // Only a completed ballot from every current member permits a new deck.
+      function complete(d) {
+        let v = d.votes.values();
+        let n = d.count;
+        return v.size() >= 2 && v[0].size() == n && v[1].size() == n
+          && (v.size() <= 2 || v[2].size() == n)
+          && (v.size() <= 3 || v[3].size() == n)
+          && (v.size() <= 4 || v[4].size() == n)
+          && (v.size() <= 5 || v[5].size() == n)
+          && (v.size() <= 6 || v[6].size() == n)
+          && (v.size() <= 7 || v[7].size() == n)
+          && (v.size() <= 8 || v[8].size() == n)
+          && (v.size() <= 9 || v[9].size() == n);
+      }
+      function replay(a,b) {
+        return a.owner == me() && a.started && b.get('number', 1) == a.get('number', 1) + 1
+          && b.diff(a).affectedKeys().hasOnly(['number','votes','deck'])
+          && b.deck != a.deck && b.votes.values().hasOnly(['']) && complete(a);
+      }
+      function vote(a,b) {
+        return a.started && me() in a.votes && me() in b.votes
+          && ownFields(a,b) && b.names == a.names
+          && a.votes[me()].size() < a.count
+          && (b.votes[me()] == a.votes[me()] + '0' || b.votes[me()] == a.votes[me()] + '1');
+      }
+      allow create: if signed() && valid(request.resource.data)
+        && request.resource.data.created == request.time && request.resource.data.owner == me()
+        && request.resource.data.get('number', 1) == 1
+        && !request.resource.data.started && request.resource.data.names.size() == 1
+        && newPlayer(request.resource.data);
+      allow get: if signed() && active(resource.data) && me() in resource.data.names;
+      allow update: if signed() && active(resource.data) && valid(request.resource.data)
+        && (start(resource.data, request.resource.data) || membership(resource.data, request.resource.data)
+          || vote(resource.data, request.resource.data) || replay(resource.data, request.resource.data));
+      allow delete: if signed() && me() == resource.data.owner;
     }
 
     match /rooms/{code} {

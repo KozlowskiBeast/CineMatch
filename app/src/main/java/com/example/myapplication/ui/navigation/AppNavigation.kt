@@ -9,6 +9,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import com.example.myapplication.data.model.MediaType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,7 +74,9 @@ fun BottomNavigationBar(navController: NavHostController) {
                 label = { Text(text = item.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 selected = currentRoute == item.route,
                 onClick = {
-                    navController.navigate(item.route) {
+                    if (item == BottomNavItem.Search && currentRoute == item.route) {
+                        navBackStackEntry?.savedStateHandle?.set("refreshDiscover", true)
+                    } else navController.navigate(item.route) {
                         popUpTo(navController.graph.startDestinationId) {
                             saveState = true
                         }
@@ -93,8 +96,13 @@ fun NavHostContainer(navController: NavHostController, innerPadding: PaddingValu
         startDestination = BottomNavItem.Search.route,
         modifier = Modifier.padding(innerPadding)
     ) {
-        composable(BottomNavItem.Search.route) {
-            SearchScreen(onMovieClick = { movieId, type ->
+        composable(BottomNavItem.Search.route) { entry ->
+            val handle = entry.savedStateHandle
+            val refresh by handle.getStateFlow("refreshDiscover", false).collectAsState()
+            SearchScreen(
+                refreshRequested = refresh,
+                onRefreshHandled = { handle["refreshDiscover"] = false },
+                onMovieClick = { movieId, type ->
                 navController.navigate("detail/${type.name}/$movieId")
             })
         }

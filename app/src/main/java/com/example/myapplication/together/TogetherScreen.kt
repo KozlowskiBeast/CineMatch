@@ -3,6 +3,7 @@ package com.example.myapplication.together
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.example.myapplication.data.model.MediaType
-import com.example.myapplication.ui.screens.MatchScreen
 
 @Composable
 fun TogetherScreen(
@@ -47,7 +47,12 @@ fun TogetherScreen(
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text("Zakończyć rundę?") },
-            text = { Text("Pokój zostanie zamknięty dla obu osób.") },
+            text = { Text(when {
+                !vm.online -> "Wszyscy gracze zakończą grę."
+                vm.round?.finished == true && !vm.host -> "Opuścisz pokój i nie zagrasz w kolejnej rundzie."
+                vm.host -> "Pokój zostanie zamknięty dla wszystkich."
+                else -> "Opuścisz pokój. Twoje głosy nie będą liczone."
+            }) },
             confirmButton = {
                 TextButton(onClick = { confirm = false; vm.finish() }) { Text("Zakończ") }
             },
@@ -55,20 +60,17 @@ fun TogetherScreen(
         )
     }
     if (page == Page.SOLO) {
-        Column {
-            TextButton(onClick = { back() }) { Text("‹  Tryby Match") }
-            MatchScreen(onMovieClick)
-        }
+        Solo(vm, { back() }, onMovieClick)
         return
     }
-    key(page) {
+    key(page, vm.local?.finished, vm.round?.number, vm.round?.finished) {
         Column(
             Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (page != Page.HOME) {
                 TextButton(onClick = { back() }, enabled = !vm.busy) {
-                    Text(if (page == Page.PLAY || page == Page.PASS) "Zamknij pokój" else "‹  Wstecz")
+                    Text(if (page == Page.PLAY || page == Page.PASS) (if (vm.online && !vm.host) "Opuść pokój" else "Zamknij pokój") else "‹  Wstecz")
                 }
             }
             if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -81,13 +83,14 @@ fun TogetherScreen(
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Icon(Icons.Default.Favorite, null, Modifier.size(36.dp))
                             Text("Razem na jednym telefonie", style = MaterialTheme.typography.titleLarge)
-                            Text("Każde z Was ocenia te same tytuły. Na końcu zobaczycie, co podoba się Wam obojgu.")
+                            Text("Każde z Was ocenia te same tytuły. Na końcu zobaczycie, które tytuły wybrali wszyscy.")
                             Button({ vm.go(Page.SETUP) }, Modifier.fillMaxWidth()) { Text("Utwórz pokój lokalny") }
                         }
                     }
                     OutlinedButton({ vm.go(Page.SOLO) }, Modifier.fillMaxWidth()) { Text("Odkrywaj solo") }
+                    OutlinedButton({ vm.go(Page.HISTORY) }, Modifier.fillMaxWidth()) { Text("Historia dopasowań") }
                     HorizontalDivider()
-                    Text("Na dwóch urządzeniach", style = MaterialTheme.typography.titleMedium)
+                    Text("Online · 2–10 urządzeń", style = MaterialTheme.typography.titleMedium)
                     if (vm.enabled) {
                         Button(vm::account, Modifier.fillMaxWidth()) {
                             Text(if (vm.uid == null) "Zaloguj się lub graj jako gość" else "Pokoje i znajomi")
@@ -97,29 +100,64 @@ fun TogetherScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                Page.HISTORY -> MatchHistory(vm, onMovieClick)
                 Page.SETUP -> Setup(vm)
                 Page.LOGIN -> Login(vm)
                 Page.ACCOUNT -> Account(vm)
-                Page.JOIN -> Join(vm, null)
-                Page.PASS -> {
+                Page.JOIN -> Join(vm)
+                Page.PASS -> vm.local?.let { game ->
                     Heading("Przekaż telefon")
-                    Text("Teraz ocenia ${vm.round?.guest}. Wybory pierwszej osoby pozostaną ukryte do końca rundy.")
-                    Button(vm::handOver, Modifier.fillMaxWidth()) { Text("Zaczynam drugą turę") }
+                    Text("Teraz ocenia ${game.settings.players[game.player]} · osoba ${game.player + 1} z ${game.settings.players.size}")
+                    Text("Wybory pozostałych osób są ukryte do końca rundy.")
+                    Button({ vm.go(Page.PLAY) }, Modifier.fillMaxWidth()) { Text("Zaczynam turę") }
                 }
-                Page.PLAY -> vm.round?.let { round ->
-                    when {
-                        round.guest.isBlank() -> {
-                            Heading("Pokój ${round.code}")
-                            if (vm.online) {
-                                Text("Przekaż kod drugiej osobie. Pierwsza osoba z kodem może dołączyć.")
-                                CopyValue("Kopiuj kod", round.code)
-                            } else {
-                                Text("Zapamiętajcie kod. Druga osoba dołącza tutaj, na tym telefonie.")
-                                Join(vm, round)
+                Page.PLAY -> if (!vm.online) {
+                    vm.local?.let { game ->
+                        if (game.finished) {
+                            Heading("Wyniki rundy")
+                            Button({ vm.startLocal(game.settings) }, Modifier.fillMaxWidth(), enabled = !vm.busy) {
+                                Text("Kolejna runda")
                             }
+                            OutlinedButton({ vm.go(Page.SETUP) }, enabled = !vm.busy) { Text("Zmień ustawienia") }
+                            Results(game.matches, game.settings.players.joinToString(), onMovieClick, vm)
+                        } else {
+                            Voting(game.deck, game.settings.players[game.player], game.votes[game.player].length, vm, onMovieClick)
                         }
-                        round.finished -> Results(round, onMovieClick, vm::finish)
-                        else -> Voting(round, vm, onMovieClick)
+                    }
+                } else (vm.result ?: vm.round)?.let { round ->
+                    Text("Runda ${round.number} · ${round.deck.size} tytułów · " +
+                        if (round.majority) "próg 70%" else "jednomyślnie")
+                    when {
+                        !round.started -> {
+                            Heading("Pokój ${round.code}")
+                            CopyValue("Kopiuj kod", round.code)
+                            Text("Gracze: ${round.names.size}/10", style = MaterialTheme.typography.titleLarge)
+                            round.names.forEach { (id, name) ->
+                                Text(name + (if (id == round.owner) " · gospodarz" else "") +
+                                    (if (id == vm.uid) " · Ty" else ""))
+                            }
+                            if (vm.host) {
+                                Text("Udostępnij kod grupie. Po starcie nowe osoby nie mogą dołączyć.")
+                                Button(vm::startGroup, Modifier.fillMaxWidth(),
+                                    enabled = round.names.size >= 2 && !vm.busy) { Text("Rozpocznij głosowanie") }
+                            } else Text("Czekamy, aż gospodarz rozpocznie głosowanie.")
+                        }
+                        round.finished -> {
+                            if (vm.round == null) {
+                                Text("Pokój zamknięty. Wyniki pozostają na telefonie.")
+                            } else if (vm.host && vm.round!!.names.size < 2) {
+                                Text("Pozostali gracze wyszli. Do kolejnej gry utwórz nowy pokój.")
+                            } else if (vm.host) {
+                                Button(vm::replay, Modifier.fillMaxWidth(), enabled = !vm.busy) { Text("Kolejna runda") }
+                            } else Text("Gospodarz może rozpocząć kolejną rundę. Zostań w pokoju, żeby zagrać.")
+                            Results(round.matches, round.names.values.joinToString(), onMovieClick, vm)
+                        }
+                        round.names.size < 2 -> Text("Wszyscy pozostali gracze wyszli. Zamknij pokój i utwórz nowy.")
+                        else -> {
+                            Text("Pokój ${round.code} · Ukończyło ${round.completed} z ${round.names.size}")
+                            val me = vm.uid.orEmpty()
+                            Voting(round.deck, round.names.getValue(me), round.votes.getValue(me).length, vm, onMovieClick)
+                        }
                     }
                 } ?: Text("Łączę z pokojem…")
                 Page.SOLO -> Unit
@@ -142,29 +180,66 @@ internal fun CopyValue(label: String, value: String) {
 @Composable
 private fun Setup(vm: TogetherViewModel) {
     var name by rememberSaveable { mutableStateOf(vm.nickname.take(24)) }
-    var choice by rememberSaveable { mutableStateOf(Choice.BOTH) }
-    var score by rememberSaveable { mutableIntStateOf(0) }
-    var demo by rememberSaveable { mutableStateOf(false) }
-    Heading("Wspólny seans")
-    Text("Ustalcie razem, na co macie ochotę.")
-    Alias(name) { name = it }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Choice.entries.forEach {
-            FilterChip(choice == it, { choice = it }, { Text(it.label) })
-        }
+    val last = vm.local?.settings
+    var choice by rememberSaveable { mutableStateOf(last?.choice ?: Choice.BOTH) }
+    var score by rememberSaveable { mutableIntStateOf(last?.score ?: 0) }
+    var demo by rememberSaveable { mutableStateOf(last?.demo ?: false) }
+    var majority by rememberSaveable { mutableStateOf(last?.majority ?: false) }
+    var count by rememberSaveable { mutableIntStateOf(last?.players?.size ?: 2) }
+    var size by rememberSaveable { mutableIntStateOf(last?.size?.takeIf { it in roundSizes } ?: 10) }
+    var names by rememberSaveable {
+        mutableStateOf(Array(MAX_PLAYERS) { last?.players?.getOrNull(it) ?: if (it == 0) name else "" })
     }
+    val players = names.take(count).mapIndexed { i, value -> value.trim().ifBlank { "Gracz ${i + 1}" } }
+    val unique = players.distinctBy { it.lowercase() }.size == count
+    Heading("Wspólny seans")
+    if (vm.online) Alias(name) { name = it } else {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Gracze ($count)", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            OutlinedButton({ count-- }, enabled = count > 2) { Text("−") }
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton({ count++ }, enabled = count < MAX_PLAYERS) { Text("+") }
+        }
+        repeat(count) { i ->
+            OutlinedTextField(names[i], { value -> names = names.copyOf().also { it[i] = value.take(24) } },
+                Modifier.fillMaxWidth(), singleLine = true, label = { Text("Gracz ${i + 1}") })
+        }
+        if (!unique) Text("Wybierzcie różne imiona.", color = MaterialTheme.colorScheme.error)
+        Text("Puste pola zachowają domyślne nazwy graczy.")
+    }
+    if (!demo) {
+            Text("Tytuły na osobę", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                roundSizes.forEach { n -> FilterChip(size == n, { size = n }, { Text(n.toString()) }) }
+            }
+    }
+    ChoiceRow(choice) { choice = it }
+    Text("Wymagane głosy", style = MaterialTheme.typography.titleMedium)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(!majority, { majority = false }, { Text("Wszyscy") })
+        FilterChip(majority, { majority = true }, { Text("Min. 70%") })
+    }
+    if (majority) Text(if (vm.online) "Próg zaokrąglamy w górę, np. 7 z 10 osób."
+        else "Potrzebne głosy: ${threshold(count, true)} z $count")
     if (!vm.online) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Zestaw demonstracyjny offline", Modifier.weight(1f))
             Switch(demo, { demo = it })
         }
     }
+    val filters = if (demo) MatchFilters() else MatchOptions(vm, choice, MatchFilters(
+        if (last?.choice == choice) last.filters.genres else emptySet(),
+        last?.filters?.platforms.orEmpty()
+    ))
     if (!demo) {
         Text(if (score == 0) "Dowolna ocena TMDB" else "Ocena TMDB od $score/10")
         Slider(score.toFloat(), { score = it.toInt() }, valueRange = 0f..9f, steps = 8)
     } else Text("Krótka runda z pięcioma tytułami. Działa bez połączenia z internetem.")
-    Button({ vm.create(name, choice, score, demo) }, Modifier.fillMaxWidth(), enabled = name.isNotBlank() && !vm.busy) {
-        Text("Utwórz pokój")
+    Button({
+        if (vm.online) vm.create(name, RoundOptions(choice, score, filters), size, majority)
+        else vm.startLocal(LocalSettings(players, choice, score, if (demo) 5 else size, demo, filters, majority))
+    }, Modifier.fillMaxWidth(), enabled = !vm.busy && (if (vm.online) name.isNotBlank() else unique)) {
+        Text(if (vm.online) "Utwórz pokój" else "Rozpocznij rundę")
     }
 }
 
@@ -175,33 +250,29 @@ private fun Alias(value: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun Join(vm: TogetherViewModel, local: Round?) {
-    var name by rememberSaveable { mutableStateOf(if (local == null) vm.nickname.take(24) else "") }
+private fun Join(vm: TogetherViewModel) {
+    var name by rememberSaveable { mutableStateOf(vm.nickname.take(24)) }
     var code by rememberSaveable { mutableStateOf("") }
-    if (local == null) Heading("Dołącz do pokoju")
+    Heading("Dołącz do pokoju")
     Alias(name) { name = it }
     OutlinedTextField(code, { code = it.filter { c -> c in '0'..'9' }.take(6) }, Modifier.fillMaxWidth(),
         label = { Text("Kod pokoju") }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-    val same = local != null && local.host.equals(name.trim(), true)
-    if (same) Text("Wybierz inny pseudonim niż pierwsza osoba.")
     Button({ vm.join(code, name) }, Modifier.fillMaxWidth(),
-        enabled = !vm.busy && !same && name.isNotBlank() && code.length == 6) { Text("Dołącz") }
+        enabled = !vm.busy && name.isNotBlank() && code.length == 6) { Text("Dołącz") }
 }
 
 @Composable
-private fun Voting(round: Round, vm: TogetherViewModel, open: (Int, MediaType) -> Unit) {
-    val host = vm.host
-    val index = if (host) round.first.length else round.second.length
-    val title = round.deck.getOrNull(index)
+private fun Voting(deck: List<Pick>, player: String, index: Int, vm: TogetherViewModel, open: (Int, MediaType) -> Unit) {
+    val title = deck.getOrNull(index)
     if (title == null) {
         Heading("Twoje głosy są zapisane")
-        Text("Czekamy na drugą osobę. Wynik pojawi się automatycznie.")
+        Text("Czekamy na pozostałych graczy. Wynik pojawi się automatycznie.")
         return
     }
-    Text("Głosuje ${if (host) round.host else round.guest}  ·  ${index + 1} z ${round.deck.size}",
+    Text("Głosuje $player  ·  ${index + 1} z ${deck.size}",
         color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-    LinearProgressIndicator(progress = { index.toFloat() / round.deck.size }, modifier = Modifier.fillMaxWidth())
+    LinearProgressIndicator(progress = { index.toFloat() / deck.size }, modifier = Modifier.fillMaxWidth())
     Card(onClick = { open(title.id, title.type) }, modifier = Modifier.fillMaxWidth()) {
         if (title.poster != null) {
             AsyncImage("https://image.tmdb.org/t/p/w500${title.poster}", null,
@@ -220,14 +291,13 @@ private fun Voting(round: Round, vm: TogetherViewModel, open: (Int, MediaType) -
 }
 
 @Composable
-private fun Results(round: Round, open: (Int, MediaType) -> Unit, finish: () -> Unit) {
-    val matches = round.matches
+private fun Results(matches: List<Pick>, players: String, open: (Int, MediaType) -> Unit, vm: TogetherViewModel) {
     if (matches.isNotEmpty()) {
         val scale = remember { Animatable(0.2f) }
         LaunchedEffect(Unit) { scale.animateTo(1f, spring(dampingRatio = 0.45f)) }
         Icon(Icons.Default.Favorite, null, Modifier.size(72.dp).scale(scale.value), tint = MaterialTheme.colorScheme.primary)
         Heading("Mamy dopasowanie!")
-        Text("${round.host} i ${round.guest} · wspólne wybory: ${matches.size}")
+        Text("$players · wspólne wybory: ${matches.size}")
         matches.forEach { pick ->
             Card(onClick = { open(pick.id, pick.type) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(16.dp)) {
@@ -240,5 +310,36 @@ private fun Results(round: Round, open: (Int, MediaType) -> Unit, finish: () -> 
         Heading("Brak wspólnych wyborów")
         Text("Spróbujcie ponownie z innymi preferencjami.")
     }
-    Button(finish, Modifier.fillMaxWidth()) { Text("Zakończ rundę") }
+    Button(vm::finish, Modifier.fillMaxWidth(), enabled = !vm.busy) { Text(if (!vm.online) "Zakończ rundę" else if (vm.host) "Zamknij pokój" else "Opuść pokój") }
+}
+
+
+@Composable
+private fun MatchHistory(vm: TogetherViewModel, open: (Int, MediaType) -> Unit) {
+    Heading("Historia dopasowań")
+    if (vm.records.isEmpty()) {
+        Text("Tutaj znajdziesz wspólne wybory z rund lokalnych i online.")
+        return
+    }
+    var clear by remember { mutableStateOf(false) }
+    Text("Ostatnie 30 rund z dopasowaniem na tym telefonie.")
+    TextButton({ clear = true }) { Text("Wyczyść historię") }
+    if (clear) AlertDialog(
+        onDismissRequest = { clear = false },
+        title = { Text("Usunąć historię dopasowań z telefonu?") },
+        confirmButton = { TextButton({ vm.clearHistory(); clear = false }) { Text("Usuń") } },
+        dismissButton = { TextButton({ clear = false }) { Text("Anuluj") } }
+    )
+    val date = remember { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT) }
+    vm.records.forEach { record ->
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text(date.format(java.util.Date(record.time)), style = MaterialTheme.typography.titleMedium)
+                Text("Gracze: ${record.players} · " + if (record.majority) "min. 70%" else "jednomyślnie")
+                record.matches.forEach { pick ->
+                    TextButton({ open(pick.id, pick.type) }) { Text("${pick.title} · ${pick.type.label}") }
+                }
+            }
+        }
+    }
 }

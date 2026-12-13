@@ -1,6 +1,6 @@
 package com.example.myapplication.ui.viewmodel
 
-import com.example.myapplication.data.api.catalogPage
+import com.example.myapplication.data.api.PolishCatalog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.data.api.TmdbApi
@@ -26,6 +26,7 @@ enum class HistoryTab {
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
     private val movieDao: MovieDao,
+    private val catalog: PolishCatalog,
     private val tmdbApi: TmdbApi
 ) : ViewModel() {
 
@@ -100,8 +101,7 @@ class HistoryViewModel @Inject constructor(
             _error.value = null
             try {
                 if (watched.isEmpty()) {
-                    val response = catalogPage(null) { tmdbApi.getPopularMovies(it.path) }
-                    _recommendedMovies.value = response.results
+                    _recommendedMovies.value = catalog.recommendations(emptyList(), _recommendedMovies.value)
                 } else {
                     val watchedIds = watched.map { "${it.type.path}/${it.id}" }.toSet()
                     val aggregatedRecommendations = mutableListOf<Movie>()
@@ -137,12 +137,9 @@ class HistoryViewModel @Inject constructor(
                         } catch (e: Exception) { e.movieError() }
                     }
 
-                    if (aggregatedRecommendations.isEmpty()) {
-                        val popular = catalogPage(null) { tmdbApi.getPopularMovies(it.path) }
-                        _recommendedMovies.value = popular.results.filter { it.key !in watchedIds }
-                    } else {
-                        _recommendedMovies.value = aggregatedRecommendations.shuffled()
-                    }
+                    _recommendedMovies.value = catalog.recommendations(
+                        aggregatedRecommendations, _recommendedMovies.value
+                    )
                 }
             } catch (e: Exception) {
                 _error.value = e.movieError()

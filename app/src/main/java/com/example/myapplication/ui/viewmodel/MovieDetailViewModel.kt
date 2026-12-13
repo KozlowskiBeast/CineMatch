@@ -19,6 +19,7 @@ import javax.inject.Inject
 @HiltViewModel
 class MovieDetailViewModel @Inject constructor(
     private val tmdbApi: TmdbApi,
+    private val catalog: com.example.myapplication.data.api.PolishCatalog,
     private val movieDao: MovieDao
 ) : ViewModel() {
 
@@ -36,6 +37,9 @@ class MovieDetailViewModel @Inject constructor(
 
     fun isWatched(id: Int, type: MediaType) = movieDao.isWatched(id, type)
 
+    private val _inCinema = MutableStateFlow(false)
+    val inCinema = _inCinema.asStateFlow()
+
     private val _providerError = MutableStateFlow<String?>(null)
     val providerError = _providerError.asStateFlow()
 
@@ -50,26 +54,9 @@ class MovieDetailViewModel @Inject constructor(
 
                 // Pobieranie platform streamingowych (Watch Providers) dla Polski (PL)
                 _providerError.value = null
-                val providersResponse = tmdbApi.getWatchProviders(movieId, type.path)
-                val plProviders = providersResponse.results?.get("PL")
-                val combined = mutableListOf<WatchProvider>()
-
-                plProviders?.flatrate?.let { combined.addAll(it) }
-                plProviders?.rent?.let { rentList ->
-                    rentList.forEach { provider ->
-                        if (combined.none { it.providerId == provider.providerId }) {
-                            combined.add(provider)
-                        }
-                    }
-                }
-                plProviders?.buy?.let { buyList ->
-                    buyList.forEach { provider ->
-                        if (combined.none { it.providerId == provider.providerId }) {
-                            combined.add(provider)
-                        }
-                    }
-                }
-                _watchProviders.value = combined
+                _isLoading.value = false
+                _inCinema.value = type == MediaType.MOVIE && catalog.inCinema(movieId)
+                _watchProviders.value = catalog.providers(type, movieId)
             } catch (e: Exception) {
                 if (_movieDetails.value?.id == movieId) _providerError.value = e.movieError()
                 else _error.value = e.movieError()

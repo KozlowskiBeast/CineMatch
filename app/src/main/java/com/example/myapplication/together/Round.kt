@@ -58,7 +58,7 @@ data class Round(
     }
 }
 
-fun demoPicks(choice: Choice) = listOf(
+fun demoPicks(choice: Choice, previous: List<Pick> = emptyList()) = listOf(
     Pick(157336, MediaType.MOVIE, "Interstellar"),
     Pick(66732, MediaType.TV, "Stranger Things"),
     Pick(129, MediaType.MOVIE, "Spirited Away"),
@@ -68,5 +68,15 @@ fun demoPicks(choice: Choice) = listOf(
     Pick(550, MediaType.MOVIE, "Podziemny krąg"),
     Pick(87108, MediaType.TV, "Czarnobyl"),
     Pick(496243, MediaType.MOVIE, "Parasite"),
-    Pick(2316, MediaType.TV, "Biuro")
-).filter { choice.type == null || choice.type == it.type }.take(5)
+    Pick(2316, MediaType.TV, "Biuro"),
+    Pick(603, MediaType.MOVIE, "Matrix"),
+    Pick(680, MediaType.MOVIE, "Pulp Fiction"),
+    Pick(13, MediaType.MOVIE, "Forrest Gump"),
+    Pick(155, MediaType.MOVIE, "Mroczny Rycerz"),
+    Pick(862, MediaType.MOVIE, "Toy Story"),
+    Pick(456, MediaType.TV, "Simpsonowie"),
+    Pick(1668, MediaType.TV, "Przyjaciele"),
+    Pick(1399, MediaType.TV, "Gra o tron"),
+    Pick(1408, MediaType.TV, "Dr House"),
+    Pick(60625, MediaType.TV, "Rick i Morty")
+).filter { choice.type == null || choice.type == it.type }.filterNot { it in previous }.take(5)
