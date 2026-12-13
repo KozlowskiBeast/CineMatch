@@ -22,7 +22,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.myapplication.ui.screens.HistoryScreen
-import com.example.myapplication.ui.screens.MatchScreen
+import com.example.myapplication.together.TogetherScreen
 import com.example.myapplication.ui.screens.MovieDetailScreen
 import com.example.myapplication.ui.screens.SearchScreen
 import com.example.myapplication.ui.screens.SettingsScreen
@@ -104,7 +104,7 @@ fun NavHostContainer(navController: NavHostController, innerPadding: PaddingValu
             })
         }
         composable(BottomNavItem.Match.route) {
-            MatchScreen(onMovieClick = { movieId, type ->
+            TogetherScreen(onMovieClick = { movieId, type ->
                 navController.navigate("detail/${type.name}/$movieId")
             })
         }
