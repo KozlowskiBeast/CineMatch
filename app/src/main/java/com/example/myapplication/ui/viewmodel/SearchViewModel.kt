@@ -1,7 +1,13 @@
 package com.example.myapplication.ui.viewmodel
 
-import com.example.myapplication.data.api.catalogPage
-import com.example.myapplication.data.api.dateFilters
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import com.example.myapplication.data.model.WatchProvider
+import com.example.myapplication.data.api.Discovery
+import com.example.myapplication.data.api.Browse
+import com.example.myapplication.data.api.PolishCatalog
+import com.example.myapplication.data.api.Shelf
+import com.example.myapplication.data.api.CatalogBatch
 import com.example.myapplication.data.model.MediaType
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -24,8 +30,50 @@ enum class SearchCategoryMode {
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
+    @ApplicationContext context: Context,
+    private val catalog: PolishCatalog,
     private val tmdbApi: TmdbApi
 ) : ViewModel() {
+
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val selected = MutableStateFlow(
+        prefs.getStringSet("discoveryPlatforms", emptySet()).orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
+    )
+    val platforms = selected.asStateFlow()
+    private val mode = MutableStateFlow(Discovery.entries.firstOrNull {
+        it.name == prefs.getString("discoveryMode", null)
+    } ?: Discovery.POPULAR)
+    val discovery = mode.asStateFlow()
+    private val options = MutableStateFlow<List<WatchProvider>>(emptyList())
+    val platformOptions = options.asStateFlow()
+    private val optionsError = MutableStateFlow<String?>(null)
+    val platformError = optionsError.asStateFlow()
+    private var platformJob: Job? = null
+
+    fun fetchPlatforms() {
+        if (platformJob?.isActive == true || options.value.isNotEmpty()) return
+        platformJob = viewModelScope.launch {
+            optionsError.value = null
+            try {
+                val movies = tmdbApi.platforms("movie").results
+                val series = tmdbApi.platforms("tv").results
+                options.value = (movies + series).distinctBy { it.providerId }
+                    .sortedBy { it.providerName.lowercase() }
+                if (options.value.isEmpty()) optionsError.value = "Brak platform dla Polski."
+            } catch (e: Exception) {
+                optionsError.value = e.movieError()
+            }
+        }
+    }
+
+    fun personalize(ids: Set<Int>, category: Discovery) {
+        prefs.edit().putStringSet("discoveryPlatforms", ids.map { it.toString() }.toSet())
+            .putString("discoveryMode", category.name).apply()
+        selected.value = ids
+        mode.value = category
+        _categoryMode.value = SearchCategoryMode.POPULAR
+        load()
+    }
 
     private val _mediaType = MutableStateFlow<MediaType?>(null)
     val mediaType = _mediaType.asStateFlow()
@@ -75,7 +123,7 @@ class SearchViewModel @Inject constructor(
     val error: StateFlow<String?> = _error.asStateFlow()
 
     private var searchJob: Job? = null
-    private var page = 0
+    private var batch: CatalogBatch? = null
     private val _hasMore = MutableStateFlow(false)
     val hasMore = _hasMore.asStateFlow()
     private val _appending = MutableStateFlow(false)
@@ -88,37 +136,34 @@ class SearchViewModel @Inject constructor(
     private fun load(append: Boolean = false, refreshing: Boolean = false) {
         if (append && (searchJob?.isActive == true || !_hasMore.value)) return
         searchJob?.cancel()
-        val target = if (append) page + 1 else 1
         val query = _searchQuery.value.trim()
         _error.value = null
         _isLoading.value = !append && !refreshing
         _isRefreshing.value = refreshing
         _appending.value = append
-        if (!append && !refreshing) _movies.value = emptyList()
+        if (!append && !refreshing) {
+            _movies.value = emptyList()
+            batch = null
+            _hasMore.value = false
+        }
+        val request = if (query.isNotBlank()) Browse(type = _mediaType.value, query = query, platforms = selected.value)
+        else Browse(
+            type = _mediaType.value,
+            genres = _selectedGenreIds.value,
+            years = _yearRange.value.takeUnless { it == years },
+            ratings = _ratingRange.value,
+            platforms = selected.value,
+            discovery = mode.value,
+            current = _categoryMode.value == SearchCategoryMode.NOW_PLAYING
+        )
         searchJob = viewModelScope.launch {
             try {
                 if (query.isNotEmpty() && !append && !refreshing) delay(400)
-                val response = catalogPage(_mediaType.value) { type ->
-                    when {
-                        query.isNotEmpty() -> tmdbApi.searchMovies(type.path, query, page = target)
-                        getActiveFilterCount() > 0 -> tmdbApi.discoverMovies(
-                            type = type.path,
-                            dates = type.dateFilters(_yearRange.value),
-                            genreIds = _selectedGenreIds.value.takeIf { it.isNotEmpty() }?.joinToString(","),
-                            voteAverageGte = _ratingRange.value.start,
-                            voteAverageLte = _ratingRange.value.endInclusive,
-                            page = target
-                        )
-                        _categoryMode.value == SearchCategoryMode.POPULAR ->
-                            tmdbApi.getPopularMovies(type.path, page = target)
-                        type == MediaType.TV -> tmdbApi.onTheAir(target)
-                        else -> tmdbApi.getNowPlayingMovies(page = target)
-                    }
-                }
-                page = target
-                _hasMore.value = response.hasNextPage(target)
-                val previous = if (append) _movies.value else emptyList()
-                _movies.value = response.appendTo(previous)
+                val previous = _movies.value
+                val next = catalog.load(request, Shelf.DISCOVER, previous, if (append) batch else null)
+                batch = next
+                _hasMore.value = next.hasMore
+                _movies.value = if (append) previous + next.items else next.items
             } catch (e: Exception) {
                 _error.value = e.movieError()
             } finally {

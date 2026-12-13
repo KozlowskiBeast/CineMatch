@@ -70,6 +70,7 @@ fun MovieDetailScreen(
 
     val isAddedToWatched by remember(movieId, type) { viewModel.isWatched(movieId, type) }.collectAsState(false)
     val saved by remember(movieId, type) { viewModel.isSaved(type, movieId) }.collectAsState(false)
+    val inCinema by viewModel.inCinema.collectAsState()
     val providerError by viewModel.providerError.collectAsState()
 
     LaunchedEffect(movieId, type) {
@@ -240,6 +241,15 @@ fun MovieDetailScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
 
+                        if (inCinema) {
+                            Text("W polskich kinach", color = MaterialTheme.colorScheme.primary)
+                        }
+                        Text(
+                            "Dostępność VOD: JustWatch · Sprawdź język na platformie",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(8.dp))
                         if (providerError != null) {
                             androidx.compose.material3.TextButton(onClick = { viewModel.loadMovieDetails(movieId, type) }) {
                                 Text("$providerError Spróbuj ponownie")

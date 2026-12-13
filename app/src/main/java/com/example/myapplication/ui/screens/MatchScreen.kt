@@ -114,6 +114,7 @@ fun MatchScreen(
             }
         } else {
             Text("Brak nowych tytułów do oceny.")
+            androidx.compose.material3.Button(onClick = viewModel::loadMovies) { Text("Losuj ponownie") }
         }
     }
 }

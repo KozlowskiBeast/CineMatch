@@ -7,8 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.myapplication.data.api.TmdbApi
-import com.example.myapplication.data.api.catalogPage
+import com.google.gson.Gson
+import com.example.myapplication.data.api.PolishCatalog
+import com.example.myapplication.data.api.Shelf
 import com.google.firebase.FirebaseApp
 import com.google.firebase.firestore.ListenerRegistration
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,14 +18,39 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class Page { HOME, SOLO, SETUP, LOGIN, ACCOUNT, JOIN, PASS, PLAY }
+enum class Page { HOME, HISTORY, SOLO, SETUP, LOGIN, ACCOUNT, JOIN, PASS, PLAY }
 
 @HiltViewModel
 class TogetherViewModel @Inject constructor(
-    private val api: TmdbApi,
+    private val api: com.example.myapplication.data.api.TmdbApi,
+    private val catalog: PolishCatalog,
     @ApplicationContext context: Context
 ) : ViewModel() {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    suspend fun genres(type: com.example.myapplication.data.model.MediaType) = api.getGenres(type.path).genres
+
+    fun savedPlatforms() = prefs.getStringSet("discoveryPlatforms", emptySet()).orEmpty()
+        .mapNotNull { it.toIntOrNull() }.toSet()
+
+    private val gson = Gson()
+    private val archive = context.getSharedPreferences("match_history", Context.MODE_PRIVATE)
+    var records by mutableStateOf(runCatching {
+        gson.fromJson(archive.getString("records", "[]"), Array<MatchRecord>::class.java).toList()
+    }.getOrDefault(emptyList()))
+        private set
+
+    private fun saveResult(key: String, players: Int, majority: Boolean, picks: List<Pick>) {
+        if (picks.isEmpty() || records.any { it.key == key }) return
+        val record = MatchRecord(key, System.currentTimeMillis(), players, majority, picks)
+        records = (listOf(record) + records).take(30)
+        archive.edit().putString("records", gson.toJson(records)).apply()
+    }
+
+    fun clearHistory() {
+        records = emptyList()
+        archive.edit().remove("records").apply()
+    }
+
     private val cloud = if (FirebaseApp.getApps(context).any { it.name == FirebaseApp.DEFAULT_APP_NAME }) Online() else null
     val enabled = cloud != null
     private val clientId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
@@ -38,7 +64,11 @@ class TogetherViewModel @Inject constructor(
         private set
     var host by mutableStateOf(true)
         private set
-    var round by mutableStateOf<Round?>(null)
+    var local by mutableStateOf<LocalRound?>(null)
+        private set
+    var result by mutableStateOf<GroupRound?>(null)
+        private set
+    var round by mutableStateOf<GroupRound?>(null)
         private set
     var links by mutableStateOf(emptyList<Link>())
         private set
@@ -74,6 +104,7 @@ class TogetherViewModel @Inject constructor(
         error = null
         page = next
         if (next == Page.HOME) {
+            local = null
             online = false
             socialListener?.remove()
             links = emptyList()
@@ -119,31 +150,59 @@ class TogetherViewModel @Inject constructor(
         requireNotNull(cloud).respond(link.id, accept)
     }
 
-    fun create(name: String, choice: Choice, score: Int, demo: Boolean) =
+    fun startLocal(settings: LocalSettings) = task("Nie udało się pobrać tytułów. Sprawdź połączenie.") {
+        val previous = local?.deck.orEmpty()
+        val deck = if (settings.demo) demoPicks(settings.choice, previous) else {
+            val request = settings.filters.request(settings.choice, settings.score)
+            val excluded = previous.map { "${it.type.path}/${it.id}" }.toSet()
+            catalog.load(request, Shelf.ROOM, excluded = excluded, size = settings.size).items.map(Pick::from)
+        }
+        if (deck.size < settings.size) {
+            error = "Za mało nowych tytułów. Zmniejsz liczbę tytułów lub obniż minimalną ocenę."
+            return@task
+        }
+        local = LocalRound(settings, deck)
+        page = Page.PLAY
+    }
+
+    fun create(name: String, options: RoundOptions, size: Int, majority: Boolean) =
         task("Nie udało się utworzyć pokoju. Zmień filtry lub sprawdź połączenie.") {
-            val deck = if (demo) demoPicks(choice) else {
-                catalogPage(choice.type) { type ->
-                    api.discoverMovies(type.path, emptyMap(), voteAverageGte = score.toFloat())
-                }.results.distinctBy { it.key }.take(8).map(Pick::from)
-            }
-            val newRoom = Round(roomCode(), name.trim(), "", deck)
+            require(size in roundSizes)
+            val deck = draw(options, size, emptyList()) ?: return@task
+            val me = requireNotNull(uid)
+            val newRoom = GroupRound(roomCode(), me, mapOf(me to name.trim()), mapOf(me to ""), deck, majority = majority)
             host = true
-            if (online) {
-                requireNotNull(cloud).create(newRoom)
-                observe(newRoom.code)
-            }
+            requireNotNull(cloud).create(newRoom)
+            archive.edit().putString("options_${newRoom.code}", gson.toJson(options)).apply()
+            observe(newRoom.code)
             round = newRoom
             page = Page.PLAY
         }
 
-    fun join(code: String, name: String) = task("Sprawdź kod i pseudonim. Pokój może być zajęty lub wygasł.") {
-        if (online) {
-            requireNotNull(cloud).join(code, name.trim())
-            host = false
-            observe(code)
-        } else {
-            round = requireNotNull(round).join(code, name.trim())
+    private suspend fun draw(options: RoundOptions, size: Int, previous: List<Pick>): List<Pick>? {
+        val excluded = previous.map { "${it.type.path}/${it.id}" }.toSet()
+        val request = options.filters.request(options.choice, options.score)
+        val items = catalog.load(request, Shelf.ROOM, excluded = excluded, size = size).items
+        if (items.size < size) {
+            error = "Za mało nowych tytułów. Spróbuj ponownie lub wybierz mniej filtrów."
+            return null
         }
+        return items.map(Pick::from)
+    }
+
+    fun replay() = task("Nie udało się rozpocząć kolejnej rundy. Sprawdź skład pokoju i połączenie.") {
+        val game = requireNotNull(round)
+        require(host && game.finished)
+        val options = gson.fromJson(archive.getString("options_${game.code}", null), RoundOptions::class.java)
+            ?: RoundOptions(Choice.BOTH, 0, MatchFilters())
+        val picks = draw(options, game.deck.size, game.deck) ?: return@task
+        requireNotNull(cloud).replay(game, picks)
+    }
+
+    fun join(code: String, name: String) = task("Sprawdź kod i pseudonim. Pokój może być pełny, rozpoczęty lub nieaktywny.") {
+        requireNotNull(cloud).join(code, name.trim())
+        host = false
+        observe(code)
         page = Page.PLAY
     }
 
@@ -152,41 +211,60 @@ class TogetherViewModel @Inject constructor(
         roomListener = requireNotNull(cloud).watch(code, {
             roomListener?.remove()
             round = null
-            page = Page.ACCOUNT
+            if (result == null) page = Page.ACCOUNT
             error = "Pokój został zamknięty lub jest niedostępny."
         }) { updated ->
+            host = updated.owner == uid
             round = updated
-            if (updated.finished) roomListener?.remove()
-        }
-    }
-
-    fun handOver() {
-        host = false
-        go(Page.PLAY)
-    }
-
-    fun vote(index: Int, yes: Boolean) {
-        val current = round ?: return
-        if (current.finished || current.guest.isEmpty() || page != Page.PLAY) return
-        if (index != (if (host) current.first else current.second).length) return
-        task("Nie zapisano decyzji. Spróbuj ponownie.") {
-            val next = current.vote(host, index, yes)
-            if (online) {
-                requireNotNull(cloud).vote(next, host)
-            } else {
-                round = next
-                if (host && next.first.length == next.deck.size) page = Page.PASS
+            if (result?.number != updated.number) result = null
+            if (updated.finished && result == null) {
+                result = updated
+                val key = "${updated.code}-${updated.number}-${updated.deck.map { it.type.path + it.id }.hashCode()}"
+                saveResult(key, updated.names.size, updated.majority, updated.matches)
             }
         }
     }
 
+    fun startGroup() = task("Nie udało się rozpocząć rundy.") {
+        val game = requireNotNull(round)
+        require(host && !game.started && game.names.size >= 2)
+        requireNotNull(cloud).start(game.code)
+    }
+
+    fun vote(index: Int, yes: Boolean) {
+        if (page != Page.PLAY || busy) return
+        local?.let { current ->
+            if (current.finished || current.votes[current.player].length != index) return
+            val next = current.vote(index, yes)
+            local = next
+            if (next.finished && !next.settings.demo) {
+                saveResult(java.util.UUID.randomUUID().toString(), next.votes.size, next.settings.majority, next.matches)
+            }
+            if (!next.finished && next.player != current.player) page = Page.PASS
+            return
+        }
+        val current = round ?: return
+        val ballot = current.votes[uid] ?: return
+        if (!current.started || current.finished || index != ballot.length || index !in current.deck.indices) return
+        task("Nie zapisano decyzji. Spróbuj ponownie.") {
+            requireNotNull(cloud).vote(current.code, ballot + if (yes) "1" else "0")
+        }
+    }
+
     fun finish() {
-        val code = round?.code
+        val game = round
+        result = null
         roomListener?.remove()
         round = null
         go(if (online) Page.ACCOUNT else Page.HOME)
-        if (online && code != null) {
-            task("Nie udało się usunąć pokoju na serwerze.") { requireNotNull(cloud).close(code) }
+        if (online && game != null) {
+            task("Nie udało się opuścić pokoju.") {
+                val session = requireNotNull(cloud)
+                if (game.owner == uid) {
+                    session.close(game.code)
+                    archive.edit().remove("options_${game.code}").apply()
+                } else session.leave(game.code)
+            }
         }
     }
 

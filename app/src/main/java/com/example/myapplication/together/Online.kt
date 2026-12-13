@@ -20,7 +20,7 @@ data class Link(val id: String, val from: String, val to: String, val accepted: 
 class Online {
     private val auth = FirebaseAuth.getInstance()
     private val db = FirebaseFirestore.getInstance()
-    private val rooms = db.collection("rooms")
+    private val rooms = db.collection("groupRooms")
     private val links = db.collection("links")
     private val gson = Gson()
     val uid get() = auth.currentUser?.uid
@@ -70,22 +70,42 @@ class Online {
         if (accept) doc.update("accepted", true).await() else doc.delete().await()
     }
 
-    suspend fun create(round: Round) {
-        // A collision is denied by the update rules. Never replace an active room.
+    suspend fun create(round: GroupRound) {
         rooms.document(round.code).set(mapOf(
-            "owner" to requireNotNull(uid), "host" to round.host,
-            "partner" to "", "guest" to "", "deck" to gson.toJson(round.deck),
-            "count" to round.deck.size, "first" to "", "second" to "",
+            "owner" to round.owner, "names" to round.names, "votes" to round.votes,
+            "number" to 1L, "majority" to round.majority,
+            "started" to false, "deck" to gson.toJson(round.deck), "count" to round.deck.size,
             "created" to FieldValue.serverTimestamp()
         )).await()
     }
 
     suspend fun join(code: String, name: String) {
         require(code.matches(Regex("[0-9]{6}")))
-        rooms.document(code).update("partner", requireNotNull(uid), "guest", name).await()
+        val me = requireNotNull(uid)
+        val room = rooms.document(code)
+        try {
+            room.update("names.$me", name, "votes.$me", "").await()
+        } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
+            // An existing member can resume without resetting their ballot.
+            if (e.code != com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+            require(room.get(com.google.firebase.firestore.Source.SERVER).await().exists())
+        }
     }
 
-    fun watch(code: String, error: () -> Unit, change: (Round) -> Unit): ListenerRegistration =
+    suspend fun replay(game: GroupRound, picks: List<Pick>) {
+        require(game.finished && game.owner == uid && picks.size == game.deck.size)
+        rooms.document(game.code).update(mapOf(
+            "deck" to gson.toJson(picks),
+            "votes" to game.names.mapValues { "" },
+            "number" to game.number + 1
+        )).await()
+    }
+
+    suspend fun start(code: String) {
+        rooms.document(code).update("started", true).await()
+    }
+
+    fun watch(code: String, error: () -> Unit, change: (GroupRound) -> Unit): ListenerRegistration =
         rooms.document(code).addSnapshotListener(MetadataChanges.INCLUDE) { doc, failure ->
             if (failure == null && doc != null && doc.metadata.isFromCache) return@addSnapshotListener
             if (failure != null || doc == null || !doc.exists()) {
@@ -96,17 +116,24 @@ class Online {
                     require(deck.size.toLong() == doc.getLong("count"))
                     require(deck.all { it.type in com.example.myapplication.data.model.MediaType.entries &&
                         it.title.length <= 200 && (it.poster == null || it.poster.matches(Regex("/[a-zA-Z0-9_.-]+"))) })
-                    Round(code, requireNotNull(doc.getString("host")), requireNotNull(doc.getString("guest")),
-                        deck, requireNotNull(doc.getString("first")), requireNotNull(doc.getString("second")))
+                    fun fields(key: String) = (doc.get(key) as Map<*, *>).entries.associate {
+                        it.key as String to (it.value as String)
+                    }
+                    GroupRound(code, requireNotNull(doc.getString("owner")), fields("names"),
+                        fields("votes"), deck, doc.getBoolean("started") == true,
+                        doc.getLong("number") ?: 1L, doc.getBoolean("majority") == true)
                 }
                 round.onSuccess(change).onFailure { error() }
             }
         }
 
-    suspend fun vote(round: Round, host: Boolean) {
-        rooms.document(round.code).update(
-            if (host) "first" else "second", if (host) round.first else round.second
-        ).await()
+    suspend fun vote(code: String, ballot: String) {
+        rooms.document(code).update("votes.${requireNotNull(uid)}", ballot).await()
+    }
+
+    suspend fun leave(code: String) {
+        val me = requireNotNull(uid)
+        rooms.document(code).update("names.$me", FieldValue.delete(), "votes.$me", FieldValue.delete()).await()
     }
 
     suspend fun close(code: String) { rooms.document(code).delete().await() }

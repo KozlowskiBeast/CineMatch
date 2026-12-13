@@ -1,9 +1,13 @@
 package com.example.myapplication.ui.viewmodel
 
-import com.example.myapplication.data.api.catalogPage
+import com.example.myapplication.data.api.Browse
+import com.example.myapplication.data.api.PolishCatalog
+import com.example.myapplication.data.api.Shelf
+import com.example.myapplication.data.api.CatalogBatch
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.myapplication.data.api.TmdbApi
 import com.example.myapplication.data.local.dao.MovieDao
 import com.example.myapplication.data.local.entity.MatchedMovieEntity
 import com.example.myapplication.data.model.Movie
@@ -11,13 +15,13 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class MatchViewModel @Inject constructor(
-    private val tmdbApi: TmdbApi,
+    private val catalog: PolishCatalog,
     private val movieDao: MovieDao
 ) : ViewModel() {
 
@@ -29,39 +33,49 @@ class MatchViewModel @Inject constructor(
 
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
-    private var page = 1
-    private var cached: com.example.myapplication.data.model.MovieResponse? = null
-    private var rejectedOrLiked = emptySet<String>()
+    private var batch: CatalogBatch? = null
+    private var excluded = emptySet<String>()
     private var superLikes = 0
     private var loading: kotlinx.coroutines.Job? = null
 
     init {
         viewModelScope.launch {
-            movieDao.getMatchedMovies().collectLatest { decisions ->
-                if (decisions.isEmpty() && rejectedOrLiked.isNotEmpty()) {
-                    page = 1
-                    cached = null
-                }
-                rejectedOrLiked = decisions.map { "${it.type.path}/${it.id}" }.toSet()
+            combine(movieDao.getMatchedMovies(), movieDao.getWatchedMovies()) { decisions, watched ->
+                decisions to watched
+            }.collect { (decisions, watched) ->
+                val keys = decisions.map { "${it.type.path}/${it.id}" }.toSet() +
+                    watched.map { "${it.type.path}/${it.id}" }
+                if (!keys.containsAll(excluded)) batch = null
+                excluded = keys
                 superLikes = decisions.count { it.matchType == "SUPER_LIKE" }
-                loadMovies()
+                _movies.value = _movies.value.filterNot { it.key in excluded }
+                if (_movies.value.isEmpty()) loadMovies()
             }
         }
     }
 
-    fun loadMovies() {
+    var request by androidx.compose.runtime.mutableStateOf(Browse())
+        private set
+
+    fun filter(next: Browse) {
+        if (next == request) return
+        request = next
         loading?.cancel()
+        loading = null
+        batch = null
+        _movies.value = emptyList()
+        loadMovies()
+    }
+
+    fun loadMovies() {
+        if (loading?.isActive == true) return
         loading = viewModelScope.launch {
             _error.value = null
             _isLoading.value = true
             try {
-                while (true) {
-                    val response = cached ?: catalogPage(null) { tmdbApi.getPopularMovies(it.path, page = page) }.also { cached = it }
-                    _movies.value = response.results.filterNot { it.key in rejectedOrLiked }
-                    if (_movies.value.isNotEmpty() || !response.hasNextPage(page)) break
-                    page++
-                    cached = null
-                }
+                val next = catalog.load(request, Shelf.SOLO, cursor = batch, excluded = excluded)
+                batch = next.takeIf { it.hasMore }
+                _movies.value = next.items.filterNot { it.key in excluded }
             } catch (e: Exception) {
                 _error.value = e.movieError()
             } finally {

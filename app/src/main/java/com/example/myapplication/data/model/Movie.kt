@@ -36,10 +36,13 @@ data class Movie(
     val voteAverage: Double,
     @SerializedName(value = "release_date", alternate = ["first_air_date"])
     val releaseDate: String?,
-    @SerializedName("name") private val seriesName: String? = null
+    @SerializedName("name") private val seriesName: String? = null,
+    val adult: Boolean = false,
+    @SerializedName("genre_ids") val genreIds: List<Int>? = null,
+    val inCinema: Boolean = false
 ) {
     val type get() = if (seriesName != null) MediaType.TV else MediaType.MOVIE
     val title get() = seriesName ?: filmTitle.orEmpty()
     val key get() = "${type.path}/$id"
-    val badge get() = listOfNotNull(type.label, releaseDate?.take(4)?.ifBlank { null }).joinToString(" · ")
+    val badge get() = listOfNotNull(if (inCinema) "W kinach" else type.label, releaseDate?.take(4)?.ifBlank { null }).joinToString(" · ")
 }

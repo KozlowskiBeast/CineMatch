@@ -3,6 +3,7 @@ package com.example.myapplication.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.data.api.TmdbApi
+import com.example.myapplication.data.api.PolishCatalog
 import com.example.myapplication.data.local.dao.MovieDao
 import com.example.myapplication.data.local.entity.WatchedMovieEntity
 import com.example.myapplication.data.model.Movie
@@ -16,6 +17,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
+    private val catalog: PolishCatalog,
     private val tmdbApi: TmdbApi,
     private val movieDao: MovieDao
 ) : ViewModel() {
@@ -47,8 +49,7 @@ class HomeViewModel @Inject constructor(
             _isLoading.value = true
             _error.value = null
             try {
-                val response = tmdbApi.getPopularMovies()
-                _movies.value = response.results
+                _movies.value = catalog.recommendations(emptyList(), _movies.value)
             } catch (e: Exception) {
                 _error.value = "Nie udało się pobrać filmów: ${e.message}"
             } finally {
@@ -66,14 +67,8 @@ class HomeViewModel @Inject constructor(
                 val latestMovie = watchedMovies.first()
                 val response = tmdbApi.getRecommendationsForMovie(latestMovie.id, latestMovie.type.path)
                 
-                // Jeśli nie ma rekomendacji dla tego filmu (rzadkie ale możliwe)
-                if (response.results.isEmpty()) {
-                     fetchPopularMovies()
-                } else {
-                     // Filtrowanie - wykluczamy filmy, które już obejrzał
-                     val watchedIds = watchedMovies.map { "${it.type.path}/${it.id}" }.toSet()
-                     _movies.value = response.results.filter { it.key !in watchedIds }
-                }
+                val watchedIds = watchedMovies.map { "${it.type.path}/${it.id}" }.toSet()
+                _movies.value = catalog.recommendations(response.results.filter { it.key !in watchedIds }, _movies.value)
             } catch (e: Exception) {
                 _error.value = "Nie udało się pobrać rekomendacji: ${e.message}"
             } finally {
