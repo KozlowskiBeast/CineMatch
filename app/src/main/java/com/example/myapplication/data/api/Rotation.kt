@@ -4,7 +4,7 @@ import android.content.Context
 import com.example.myapplication.data.model.Movie
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import javax.inject.Singleton
+import dagger.hilt.android.scopes.ActivityRetainedScoped
 
 enum class Shelf { DISCOVER, SOLO, ROOM, RECOMMENDED }
 
@@ -31,9 +31,9 @@ internal fun prioritize(
     }
 }
 
-@Singleton
-class Rotation @Inject constructor(@ApplicationContext context: Context) {
-    private val prefs = context.getSharedPreferences("suggestions_pl", Context.MODE_PRIVATE)
+@ActivityRetainedScoped
+class Rotation @Inject constructor(@ApplicationContext context: Context, library: com.example.myapplication.data.repository.LibraryRepository) {
+    private val prefs = context.getSharedPreferences("suggestions_${library.suffix}", Context.MODE_PRIVATE)
 
     fun history(shelf: Shelf) = prefs.getString(shelf.name, null)?.split(',').orEmpty()
 

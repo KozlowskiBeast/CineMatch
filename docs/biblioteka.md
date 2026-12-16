@@ -1,14 +1,14 @@
-# Biblioteka CineMatch — etap 1
+# Biblioteka CineMatch — etap 2
 
-Punkt przywracania przed refaktoryzacją to 334f3ec. Ekrany, katalog i rekomendacje korzystają z LibraryRepository. Obecna implementacja deleguje do MovieDao. Dane nadal są wspólne dla instalacji. W tym etapie nie zmieniamy schematu Room ani reguł Firestore.
+Punkt przywracania przed refaktoryzacją to 334f3ec. Ekrany, katalog i rekomendacje korzystają z LibraryRepository. Dla użytkowników Google i e-mail źródłem jest Cloud Firestore. Gość ma odrębną, wspólną dla urządzenia bazę Room guest_library_v2. Dotychczasowa baza movie_recommender_db służy wyłącznie do importu.
 
-## Projekt synchronizacji na etap 2
+## Synchronizacja
 
 | Ścieżka w Firestore | Dane | Uprawnienia |
 | --- | --- | --- |
 | profiles/{uid} | Istniejące alias i code | Obecne zasady kontaktów |
-| users/{uid}/library/{type}_{id} | Typ movie lub tv, ID TMDB, tytuł, posterPath, reaction, watched, rating, watchlist, daty zmian | Tylko właściciel |
-| users/{uid}/preferences/discovery | Identyfikatory gatunków i platform VOD | Tylko właściciel |
+| users/{uid}/library/{type}_{id} | Typ movie lub tv, ID TMDB, tytuł, poster, reaction, watchedAt, rating, savedAt, daty zmian | Tylko właściciel |
+| users/{uid}/preferences/discovery | Nazwa prywatna, mapa gatunków, platformy VOD i tryb odkrywania | Tylko właściciel |
 | users/{uid}/matchHistory/{roundId} | Data i wspólne wyniki rundy bez cudzych głosów | Tylko właściciel |
 | links/{link} | Istniejące znajomości | Obecne zasady uczestników |
 
@@ -21,10 +21,16 @@ Aktualizować wyłącznie zmienione pola. Dla tej samej właściwości przyjąć
 ## Migracja
 
 1. Odizolować dotychczasową wspólną bibliotekę. Nie przypisywać jej automatycznie pierwszemu zalogowanemu kontu.
-2. Pokazać liczbę pozycji i konto docelowe. Umożliwić pominięcie lub wybór pozycji. Wymagać potwierdzenia importu.
-3. Scalić po typie i ID. Zachować istniejące decyzje w chmurze. Zapisać postęp według UID i wersji migracji. Ponowienie po przerwaniu nie może duplikować wpisów.
+2. Pokazać liczbę pozycji i konto docelowe. Można pominąć import lub zaakceptować całość wybranego źródła. Wymagać potwierdzenia importu.
+3. Scalić po typie i ID. Zachować istniejące decyzje w chmurze. Transakcje przetwarzają po 40 pozycji. Po przerwaniu import ponownie sprawdza istniejące pola. Znacznik ukończenia jest lokalny dla UID, źródła i wersji migracji. Ponowienie po przerwaniu nie może duplikować wpisów.
 4. Potwierdzić zapis na serwerze przed oznaczeniem migracji jako ukończonej. Pozostawić oryginał do osobnej decyzji właściciela.
 
 ## Kryteria odbioru etapu 2
 
 Testy na dwóch kontach i dwóch urządzeniach obejmują zmianę konta offline, odmowę dostępu do cudzych danych, reinstalację, konflikt edycji, wznowienie importu oraz rozdzielenie filmu i serialu o tym samym ID. Sprawdzić też niezależność reakcji, oceny i listy do obejrzenia.
+
+## Obsługa i wdrożenie
+
+Zaloguj się przez Match, potem otwórz Profil. Wybierz import sprzed aktualizacji albo import danych gościa. Sprawdź konto i liczbę pozycji. Nie potwierdzaj importu danych innych osób. Nazwa w aplikacji jest prywatna, pseudonim dla znajomych pozostaje w profiles. Zdjęcie i motyw są lokalne. Import wymaga sieci. Historia pokazuje 30 ostatnich wyników. Czyszczenie historii w chmurze wymaga połączenia i dotyczy także starszych wyników.
+
+Reguły dla bazy (default) w cinematch-985c3 opublikowano 16.12.2026 po porównaniu z 2c63290. Poprzednie ścieżki zachowano. Do testów uruchom lokalny emulator Firestore z projektem demo-cinematch, regułami z firestore.rules i adresem 127.0.0.1:18281. Następnie wykonaj polecenie node --test docs/firestore-library.test.mjs. Testy korzystają wyłącznie z danych syntetycznych. Nie potwierdzają synchronizacji na fizycznych urządzeniach.

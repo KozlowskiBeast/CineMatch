@@ -94,8 +94,8 @@ class HistoryViewModel @Inject constructor(
     private var previousInputs: List<Any>? = null
 
     suspend fun observeSuggestions() {
-        combine(library.getWatchedMovies(), library.getMatchedMovies(), library.getFavoriteGenres()) {
-            watched, decisions, genres -> listOf<Any>(watched, decisions, genres, forYou.platforms())
+        combine(library.getWatchedMovies(), library.getMatchedMovies(), library.getFavoriteGenres(), library.discovery) {
+            watched, decisions, genres, discovery -> listOf<Any>(watched, decisions, genres, discovery.ids)
         }.collect { inputs ->
             if (previousInputs != inputs) {
                 previousInputs = inputs

@@ -18,6 +18,57 @@ service cloud.firestore {
         (pending && get(path).data.members[0] == a));
     }
     function friends(a,b) { return linked(a,b,false) || linked(b,a,false); }
+    match /users/{uid} {
+      function own() {
+        return signed() && me() == uid && request.auth.token.firebase.sign_in_provider != 'anonymous';
+      }
+      function optionalText(d, field, n) {
+        let v = d.get(field,null);
+        return v == null || (v is string && v.size() <= n);
+      }
+      function optionalTime(d, field) {
+        let v = d.get(field,null);
+        return v == null || (v is int && v > 0);
+      }
+      match /library/{key} {
+        function item(d) {
+          let rating = d.get('rating',null);
+          let avg = d.get('average',0);
+          return d.keys().hasOnly(['id','type','title','poster','year','savedAt','watchedAt',
+              'rating','overview','release','average','reaction','reactedAt'])
+            && d.id is int && d.id > 0 && d.id <= 2147483647 && d.type in ['movie','tv']
+            && key == d.type + '_' + string(d.id)
+            && d.title is string && d.title.size() > 0 && d.title.size() <= 500
+            && optionalText(d,'poster',512) && optionalText(d,'overview',20000)
+            && optionalText(d,'year',32) && optionalText(d,'release',32)
+            && optionalTime(d,'watchedAt') && optionalTime(d,'savedAt') && optionalTime(d,'reactedAt')
+            && avg is number && avg >= 0 && avg <= 10
+            && (rating == null || (d.watchedAt is int && rating is number && rating >= 1 && rating <= 10))
+            && d.get('reaction',null) in [null,'REJECT','LIKE','SUPER_LIKE']
+            && ((d.get('reaction',null) == null) == (d.get('reactedAt',null) == null));
+        }
+        allow read, delete: if own();
+        allow create, update: if own() && item(request.resource.data);
+      }
+      match /preferences/discovery {
+        function validPrefs(d) {
+          let p = d.get('platforms',[]);
+          let g = d.get('genres',{});
+          return d.keys().hasOnly(['platforms','genres','mode','name'])
+            && p is list && p.size() <= 500 && g is map && g.size() <= 100
+            && optionalText(d,'mode',40) && optionalText(d,'name',24);
+        }
+        allow get, delete: if own();
+        allow create, update: if own() && validPrefs(request.resource.data);
+      }
+      match /matchHistory/{round} {
+        allow read, delete: if own();
+        allow create, update: if own() && round.matches('[a-f0-9-]{36}')
+          && request.resource.data.keys().hasOnly(['time','record'])
+          && request.resource.data.time is int && request.resource.data.time > 0
+          && request.resource.data.record is string && request.resource.data.record.size() <= 48000;
+      }
+    }
     match /friendCodes/{code} {
       allow get: if signed() && code.matches('[A-Z2-9]{8}');
       allow create: if signed() && code.matches('[A-Z2-9]{8}')
