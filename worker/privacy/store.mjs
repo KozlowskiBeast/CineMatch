@@ -16,7 +16,7 @@ async function serviceToken(env) {
   const bytes = Uint8Array.from(atob(service.private_key.replace(/-----[^-]+-----|\s/g,'')), c=>c.charCodeAt(0))
   const key = await crypto.subtle.importKey('pkcs8',bytes,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign'])
   const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,enc.encode(head))
-  const res = await fetch(endpoint,{method:'POST',redirect:'error',body:new URLSearchParams({
+  const res = await fetch(endpoint,{method:'POST',redirect:'manual',body:new URLSearchParams({
     grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:head+'.'+b64(new Uint8Array(sig))})})
   check(res.ok,503)
   const data = await res.json()
@@ -28,7 +28,7 @@ async function serviceToken(env) {
 export async function identity(env, token, action='lookup') {
   check(token && token.length < 8192,401)
   const response = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:'+action+'?key='+encodeURIComponent(env.FIREBASE_WEB_KEY),
-    {method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:token})})
+    {method:'POST',redirect:'manual',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:token})})
   check(response.ok,401)
   if (action === 'delete') return
   const account = (await response.json()).users?.[0]
@@ -53,7 +53,7 @@ export async function store(env) {
 }
 export function client(url, prefix, token) {
   async function send(path,body) {
-    const res = await fetch(url+path,{method:body?'POST':'GET',redirect:'error',
+    const res = await fetch(url+path,{method:body?'POST':'GET',redirect:'manual',
       headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
     if (res.status===404 && !body) return null
     if (!res.ok) {

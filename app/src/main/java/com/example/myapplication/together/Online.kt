@@ -21,9 +21,11 @@ import kotlinx.coroutines.tasks.await
 
 data class Link(val id: String, val from: String, val to: String, val accepted: Boolean)
 
-class Online(private val http: okhttp3.OkHttpClient) {
-    private val auth = FirebaseAuth.getInstance()
-    private val db = FirebaseFirestore.getInstance()
+class Online(
+    private val http: okhttp3.OkHttpClient,
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
+) {
     private val rooms = db.collection("privateRooms")
     private val links = db.collection("links")
     private val gson = Gson()
