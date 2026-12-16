@@ -135,15 +135,6 @@ class PolishCatalog @Inject constructor(
         available
     }
 
-    suspend fun recommendations(candidates: List<Movie>, previous: List<Movie>): List<Movie> {
-        val shelf = Shelf.RECOMMENDED
-        val ranked = prioritize(candidates, rotation.history(shelf), previous.map { it.key }.toSet())
-        val items = verify(ranked.take(20))
-        if (items.isEmpty()) return load(Browse(), shelf, previous).items
-        rotation.remember(shelf, items)
-        return items
-    }
-
     private suspend fun vod(request: Browse, page: Int, today: String) = catalogPage(request.type) { type ->
         val dates = request.years?.let { type.dateFilters(it) }.orEmpty().toMutableMap()
         val end = if (type == MediaType.TV) "first_air_date.lte" else "primary_release_date.lte"

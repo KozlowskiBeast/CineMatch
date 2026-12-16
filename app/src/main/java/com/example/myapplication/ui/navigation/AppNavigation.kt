@@ -119,6 +119,7 @@ private fun Destinations(navController: NavHostController, rail: Boolean) {
 
 @Composable
 fun NavHostContainer(navController: NavHostController, innerPadding: PaddingValues, settings: com.example.myapplication.ui.viewmodel.SettingsViewModel) {
+    val discovery: com.example.myapplication.ui.viewmodel.SearchViewModel = hiltViewModel()
     val social: TogetherViewModel = hiltViewModel()
     val owner = LocalView.current.findViewTreeLifecycleOwner()
     val uid = social.uid
@@ -136,6 +137,7 @@ fun NavHostContainer(navController: NavHostController, innerPadding: PaddingValu
             val handle = entry.savedStateHandle
             val refresh by handle.getStateFlow("refreshDiscover", false).collectAsState()
             SearchScreen(
+                viewModel = discovery,
                 refreshRequested = refresh,
                 onRefreshHandled = { handle["refreshDiscover"] = false },
                 onMovieClick = { movieId, type ->
@@ -153,7 +155,7 @@ fun NavHostContainer(navController: NavHostController, innerPadding: PaddingValu
             })
         }
         composable(BottomNavItem.Settings.route) {
-            SettingsScreen(settings)
+            SettingsScreen(settings, discovery)
         }
         composable(
             route = "detail/{type}/{movieId}",

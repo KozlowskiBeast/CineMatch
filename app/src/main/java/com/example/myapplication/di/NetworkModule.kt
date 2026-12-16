@@ -5,7 +5,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import okhttp3.Interceptor
+import com.example.myapplication.BuildConfig
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -15,30 +15,13 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
 
-    private const val BASE_URL = "https://api.themoviedb.org/3/"
-    // TODO: Zastąp ten klucz swoim własnym po utworzeniu konta na TMDB
-    private const val API_KEY = com.example.myapplication.BuildConfig.TMDB_API_KEY
-
     @Provides
     @Singleton
     fun provideOkHttpClient(): OkHttpClient {
-        val apiKeyInterceptor = Interceptor { chain ->
-            val originalRequest = chain.request()
-            val originalUrl = originalRequest.url
-
-            val newUrl = originalUrl.newBuilder()
-                .addQueryParameter("api_key", API_KEY)
-                .build()
-
-            val newRequest = originalRequest.newBuilder()
-                .url(newUrl)
-                .build()
-
-            chain.proceed(newRequest)
-        }
-
         return OkHttpClient.Builder()
-            .addInterceptor(apiKeyInterceptor)
+            .callTimeout(18, java.util.concurrent.TimeUnit.SECONDS)
+            .connectTimeout(7, java.util.concurrent.TimeUnit.SECONDS)
+            .followRedirects(false)
             .build()
     }
 
@@ -46,7 +29,7 @@ object NetworkModule {
     @Singleton
     fun provideRetrofit(okHttpClient: OkHttpClient): Retrofit {
         return Retrofit.Builder()
-            .baseUrl(BASE_URL)
+            .baseUrl(BuildConfig.CATALOG_URL)
             .client(okHttpClient)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
@@ -58,3 +41,5 @@ object NetworkModule {
         return retrofit.create(TmdbApi::class.java)
     }
 }
+
+

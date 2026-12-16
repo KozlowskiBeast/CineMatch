@@ -25,9 +25,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SmartDisplay
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.AlertDialog
@@ -59,18 +56,11 @@ import com.example.myapplication.ui.viewmodel.SettingsViewModel
 
 @Composable
 fun SettingsScreen(
-    viewModel: SettingsViewModel
+    viewModel: SettingsViewModel,
+    discovery: com.example.myapplication.ui.viewmodel.SearchViewModel
 ) {
     val isDarkTheme by viewModel.isDarkTheme.collectAsState()
     val palette by viewModel.palette.collectAsState()
-    val netflixEnabled by viewModel.netflixEnabled.collectAsState()
-    val hboEnabled by viewModel.hboEnabled.collectAsState()
-    val disneyEnabled by viewModel.disneyEnabled.collectAsState()
-    val primeEnabled by viewModel.primeEnabled.collectAsState()
-    val filterViolence by viewModel.filterViolence.collectAsState()
-    val filterSexual by viewModel.filterSexual.collectAsState()
-    val filterPsychological by viewModel.filterPsychological.collectAsState()
-
     val username by viewModel.username.collectAsState()
     val avatarUri by viewModel.avatarUri.collectAsState()
 
@@ -110,7 +100,7 @@ fun SettingsScreen(
                 Column {
                     OutlinedTextField(
                         value = tempName,
-                        onValueChange = { tempName = it },
+                        onValueChange = { tempName = it.take(24) },
                         label = { Text("Nazwa użytkownika") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -148,7 +138,9 @@ fun SettingsScreen(
     }
 
     val stats by viewModel.stats.collectAsState(initial = LibraryStats())
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var showVod by rememberSaveable { mutableStateOf(false) }
+    val platforms by discovery.platforms.collectAsState()
+    if (showVod) DiscoverySheet(discovery) { showVod = false }
     Scaffold(contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)) { paddingValues ->
         Column(
             modifier = Modifier
@@ -194,69 +186,10 @@ fun SettingsScreen(
             SettingsSectionHeader(title = "Ustawienia")
             SettingsClickableItem(
                 icon = Icons.Default.SmartDisplay,
-                title = "Platformy i treści",
-                subtitle = if (expanded) "Zwiń preferencje" else "Wybierz serwisy i preferencje",
-                onClick = { expanded = !expanded }
+                title = "Moje VOD",
+                subtitle = if (platforms.isEmpty()) "Kina i wszystkie platformy w Polsce" else "Wybrane platformy: ${platforms.size}",
+                onClick = { showVod = true }
             )
-            if (expanded) {
-                // Sekcja: Preferencje VOD
-                Text(
-                    "Preferencje zapisują się na urządzeniu. Na razie nie zmieniają wyników wyszukiwania.",
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    style = MaterialTheme.typography.bodySmall
-                )
-                SettingsSectionHeader(title = "Platformy streamingowe")
-                SettingsSwitchItem(
-                    icon = Icons.Default.SmartDisplay,
-                    title = "Netflix",
-                    checked = netflixEnabled,
-                    onCheckedChange = { viewModel.setNetflix(it) }
-                )
-                SettingsSwitchItem(
-                    icon = Icons.Default.SmartDisplay,
-                    title = "HBO Max",
-                    checked = hboEnabled,
-                    onCheckedChange = { viewModel.setHbo(it) }
-                )
-                SettingsSwitchItem(
-                    icon = Icons.Default.SmartDisplay,
-                    title = "Disney+",
-                    checked = disneyEnabled,
-                    onCheckedChange = { viewModel.setDisney(it) }
-                )
-                SettingsSwitchItem(
-                    icon = Icons.Default.SmartDisplay,
-                    title = "Prime Video",
-                    checked = primeEnabled,
-                    onCheckedChange = { viewModel.setPrime(it) }
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Sekcja: Filtry
-                SettingsSectionHeader(title = "Preferencje treści")
-                SettingsSwitchItem(
-                    icon = Icons.Default.Warning,
-                    title = "Filtruj przemoc / brutalność",
-                    checked = filterViolence,
-                    onCheckedChange = { viewModel.setFilterViolence(it) }
-                )
-                SettingsSwitchItem(
-                    icon = Icons.Default.VisibilityOff,
-                    title = "Filtruj treści seksualne",
-                    checked = filterSexual,
-                    onCheckedChange = { viewModel.setFilterSexual(it) }
-                )
-                SettingsSwitchItem(
-                    icon = Icons.Default.Psychology,
-                    title = "Filtruj filmy psychologiczne / ciężkie",
-                    checked = filterPsychological,
-                    onCheckedChange = { viewModel.setFilterPsychological(it) }
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-            }
             SettingsClickableItem(
                 icon = Icons.Default.Delete,
                 title = "Wyczyść decyzje Match",

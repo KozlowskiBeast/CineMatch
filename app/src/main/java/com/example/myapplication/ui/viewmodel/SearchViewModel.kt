@@ -165,6 +165,7 @@ class SearchViewModel @Inject constructor(
                 _hasMore.value = next.hasMore
                 _movies.value = if (append) previous + next.items else next.items
             } catch (e: Exception) {
+                failedAppend = append
                 _error.value = e.movieError()
             } finally {
                 if (kotlin.coroutines.coroutineContext[Job]?.isActive == true) {
@@ -176,8 +177,13 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    private var failedAppend = false
+
+    fun retry() = load(append = failedAppend, refreshing = !failedAppend)
     fun loadMore() = load(append = true)
-    fun refresh() = load(refreshing = true)
+    fun refresh() {
+        if (!_isRefreshing.value) load(refreshing = true)
+    }
 
     fun selectCategoryMode(mode: SearchCategoryMode) {
         _categoryMode.value = mode
@@ -194,10 +200,23 @@ class SearchViewModel @Inject constructor(
     private val _genreError = MutableStateFlow<String?>(null)
     val genreError = _genreError.asStateFlow()
     private var savedGenres = emptySet<Int>()
+    private val _filterType = MutableStateFlow<MediaType?>(null)
+    val filterType = _filterType.asStateFlow()
+
+    fun selectFilterType(type: MediaType?) {
+        if (_filterType.value == type) return
+        genreJob?.cancel()
+        _filterType.value = type
+        _genres.value = emptyList()
+        _genreError.value = null
+        _selectedGenreIds.value = emptySet()
+        fetchGenres()
+    }
     private var savedYears: ClosedFloatingPointRange<Float> = years
     private var savedRatings: ClosedFloatingPointRange<Float> = 0f..10f
 
     fun openFilters() {
+        selectFilterType(_mediaType.value)
         savedGenres = _selectedGenreIds.value
         savedYears = _yearRange.value
         savedRatings = _ratingRange.value
@@ -205,13 +224,14 @@ class SearchViewModel @Inject constructor(
     }
 
     fun dismissFilters() {
+        selectFilterType(_mediaType.value)
         _selectedGenreIds.value = savedGenres
         _yearRange.value = savedYears
         _ratingRange.value = savedRatings
     }
 
     fun fetchGenres() {
-        val type = _mediaType.value ?: return
+        val type = _filterType.value ?: return
         if (_genres.value.isNotEmpty() || genreJob?.isActive == true) return
         genreJob = viewModelScope.launch {
             _genreError.value = null
@@ -224,6 +244,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun applyFilters() {
+        _mediaType.value = _filterType.value
         _searchQuery.value = ""
         _categoryMode.value = SearchCategoryMode.POPULAR
         load()

@@ -30,13 +30,6 @@ interface TmdbApi {
         @Query("language") language: String = "pl-PL"
     ): GenreResponse
 
-    @GET("{type}/popular")
-    suspend fun getPopularMovies(
-        @Path("type") type: String = "movie",
-        @Query("language") language: String = "pl-PL",
-        @Query("page") page: Int = 1
-    ): MovieResponse
-
     @GET("tv/on_the_air")
     suspend fun onTheAir(
         @Query("page") page: Int,
@@ -79,13 +72,6 @@ interface TmdbApi {
         @Query("with_genres") genreIds: String? = null,
         @Query("vote_average.gte") voteAverageGte: Float? = null,
         @Query("vote_average.lte") voteAverageLte: Float? = null,
-        @Query("language") language: String = "pl-PL",
-        @Query("page") page: Int = 1
-    ): MovieResponse
-
-    @GET("discover/movie")
-    suspend fun getMoviesByGenres(
-        @Query("with_genres") genreIds: String,
         @Query("language") language: String = "pl-PL",
         @Query("page") page: Int = 1
     ): MovieResponse
