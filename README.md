@@ -2,6 +2,10 @@
 
 Aplikacja na Androida do wybierania filmów i seriali dostępnych w Polsce. Każda osoba w pokoju ocenia ten sam zestaw tytułów, a po głosowaniu grupa dostaje listę wspólnych wyborów.
 
+## Etap 3 — wersja do testów
+
+Pokoje online, blokowanie, ukrywanie statusu i usuwanie konta wymagają [wdrożenia usługi prywatności](docs/prywatnosc.md). Reguły etapu 3 wyłączają starszy protokół pokojów. Nie aktualizuj samej produkcyjnej bazy bez przygotowania klientów i serwera.
+
 ## Pierwsze uruchomienie
 
 1. Otwórz katalog główny w Android Studio. Zainstaluj Android SDK 35. Użyj dołączonego Gradle Wrappera. Projekt kompiluje kod do JVM 17, a wersja JVM demona Gradle jest określona w `gradle/gradle-daemon-jvm.properties`.
@@ -29,7 +33,7 @@ W trybie jednomyślnym potrzebna jest zgoda wszystkich uczestników. Próg 70% z
 - ViewModel udostępnia stan ekranom przez StateFlow i stan Compose. Hilt dostarcza zależności, a korutyny obsługują operacje asynchroniczne.
 - Retrofit i OkHttp pobierają dane TMDB przez Cloudflare Worker. PolishCatalog łączy polskie premiery z ofertami VOD. Klucz tytułu zawiera typ i ID, więc film oraz serial o identycznym ID pozostają osobnymi pozycjami.
 - Konto e-mail lub Google korzysta z prywatnej biblioteki Cloud Firestore po wdrożeniu reguł. Gość ma odrębną bazę Room na urządzeniu. Import wcześniejszej biblioteki wymaga potwierdzenia w Profilu. Zdjęcie i motyw pozostają na urządzeniu.
-- Firebase Authentication i Cloud Firestore obsługują sesje, znajomych, wiadomości i pokoje. Dostęp do aktywnego pokoju wygasa po dwóch godzinach. Wygasanie dostępu nie usuwa automatycznie dokumentu.
+- Firebase Authentication i Cloud Firestore obsługują sesje, znajomych, wiadomości i pokoje. Dostęp do aktywnego pokoju wygasa po dwóch godzinach. Usuwanie wygasłych dokumentów wykonuje harmonogram Workera.
 - ForYou wykorzystuje do czterech ocenionych lub polubionych tytułów. Uwzględnia oceny od 7/10, superpolubienia, powtarzające się wskazania TMDB, ulubione gatunki i wcześniejsze wyświetlenia. Pomija tytuły obejrzane i ocenione w Match. Przy braku danych korzysta z katalogu. Jest to ranking regułowy.
 
 ## Budowanie i testy

@@ -16,6 +16,27 @@ class Social {
     private val codes get() = db.collection("friendCodes")
     private fun inbox(id: String) = db.collection("profiles").document(id).collection("inbox")
     private fun presence(id: String) = db.collection("presence").document(id)
+    private fun blocks(id: String) = db.collection("profiles").document(id).collection("blocks")
+    var blocked by mutableStateOf<Map<String,String>>(emptyMap())
+        private set
+    var visible by mutableStateOf<Boolean?>(null)
+        private set
+
+    suspend fun block(id: String, link: Link) {
+        val other = link.other(id)
+        db.runBatch { batch ->
+            batch.set(blocks(id).document(other), mapOf("label" to label(other).take(32)))
+            batch.delete(db.collection("links").document(link.id))
+        }.await()
+    }
+
+    suspend fun unblock(id: String, other: String) = blocks(id).document(other).delete().await()
+
+    suspend fun visibility(id: String, show: Boolean) {
+        val data = if (show) mapOf("seen" to FieldValue.serverTimestamp()) else mapOf("hidden" to true)
+        presence(id).set(data).await()
+    }
+
     var code by mutableStateOf("")
         private set
     var alias by mutableStateOf("")
@@ -88,6 +109,16 @@ class Social {
     suspend fun connect(id: String, cloud: Online, update: (List<Link>) -> Unit) = coroutineScope {
         session = id
         problem = null
+        val privacy = presence(id).addSnapshotListener { doc, err ->
+            if (session != id) return@addSnapshotListener
+            visible = if (err != null || doc == null || (!doc.exists() && doc.metadata.isFromCache)) null
+                else doc.getBoolean("hidden") != true
+        }
+        val ignored = blocks(id).addSnapshotListener { docs, err ->
+            if (session != id) return@addSnapshotListener
+            if (err != null) problem = "Nie udało się odczytać blokad. Sprawdź reguły Firebase."
+            else blocked = docs?.documents.orEmpty().associate { it.id to it.getString("label").orEmpty() }
+        }
         val friends = cloud.observeLinks({ problem = "Nie udało się pobrać znajomych." }) {
             if (session == id) {
                 update(it)
@@ -114,7 +145,15 @@ class Social {
                 now = System.currentTimeMillis()
                 try {
                     if (code.isBlank()) register(id)
-                    presence(id).set(mapOf("seen" to FieldValue.serverTimestamp())).await()
+                    if (visible == true) {
+                        // An update cannot remove a hidden flag saved on another device.
+                        db.runTransaction { tx ->
+                            val ref = presence(id)
+                            if (tx.get(ref).getBoolean("hidden") != true)
+                                tx.set(ref, mapOf("seen" to FieldValue.serverTimestamp()))
+                            true
+                        }.await()
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -124,6 +163,10 @@ class Social {
             }
         } finally {
             session = null
+            privacy.remove()
+            ignored.remove()
+            blocked = emptyMap()
+            visible = null
             friends.remove()
             mail.remove()
             watchers.values.flatten().forEach { it.remove() }

@@ -1,6 +1,8 @@
 package com.example.myapplication.together
 
 import android.app.Activity
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -57,7 +59,26 @@ internal fun Account(vm: TogetherViewModel, open: (Int, com.example.myapplicatio
     HorizontalDivider()
     Text("Znajomi", style = MaterialTheme.typography.titleLarge)
     Profile(vm)
-    Text("Status online oznacza aktywność w ciągu ostatnich 2 minut. Biblioteka i historia pozostają na telefonie.")
+    var pending by remember { mutableStateOf<Link?>(null) }
+    pending?.let { link ->
+        AlertDialog(onDismissRequest = { pending = null },
+            title = { Text("Zablokować kontakt?") },
+            text = { Text("Usuniemy znajomość lub zaproszenie. Ta osoba nie będzie mogła wysyłać zaproszeń ani poleceń. Blokada nie wyklucza spotkania we wspólnym pokoju.") },
+            confirmButton = { TextButton({ pending = null; vm.block(link) }) { Text("Zablokuj") } },
+            dismissButton = { TextButton({ pending = null }) { Text("Anuluj") } })
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text("Pokazuj znajomym mój status online", Modifier.weight(1f))
+        Switch(checked = vm.social.visible == true, onCheckedChange = vm::visibility,
+            enabled = !vm.busy && vm.social.visible != null)
+    }
+    Text("Status dotyczy ostatnich dwóch minut. Biblioteka i historia są prywatne.")
+    if (vm.social.blocked.isNotEmpty()) {
+        Text("Zablokowane kontakty", style = MaterialTheme.typography.titleMedium)
+        vm.social.blocked.forEach { (id,label) ->
+            TextButton({ vm.unblock(id) }, enabled = !vm.busy) { Text("Odblokuj · $label") }
+        }
+    }
     OutlinedTextField(other, { other = it.trim().take(128) }, Modifier.fillMaxWidth(),
         label = { Text("ID znajomego") }, singleLine = true)
     Button({ vm.invite(other); other = "" }, enabled = !vm.busy && other != uid && (other.length == 8 || other.length >= 10) && !other.equals(vm.social.code, true)) {
@@ -75,6 +96,7 @@ internal fun Account(vm: TogetherViewModel, open: (Int, com.example.myapplicatio
                 val id = link.other(uid)
                 Text(vm.social.label(id) + if (link.accepted && vm.social.online(id)) " · online" else "")
                 if (link.accepted) TextButton({ vm.history(id) }) { Text("Wspólne dopasowania") }
+                TextButton({ pending = link }, enabled = !vm.busy) { Text("Zablokuj") }
                 Row {
                     if (incoming && !link.accepted) {
                         TextButton({ vm.respond(link, true) }, enabled = !vm.busy) { Text("Przyjmij") }
@@ -87,4 +109,27 @@ internal fun Account(vm: TogetherViewModel, open: (Int, com.example.myapplicatio
         }
     }
     TextButton(vm::logout, enabled = !vm.busy) { Text("Wyloguj") }
+    var erase by remember { mutableStateOf(false) }
+    TextButton({ erase = true }, enabled = !vm.busy) {
+        Text("Usuń konto i dane", color = MaterialTheme.colorScheme.error)
+    }
+    if (erase) {
+        var confirmation by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { erase = false },
+            title = { Text("Usunąć konto ${vm.social.alias}?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("To działanie jest trwałe. Usuniemy konto, profil, bibliotekę w chmurze, preferencje, historię, znajomości, blokady oraz wiadomości. Aktywne pokoje z Twoim udziałem zostaną zamknięte.")
+                    Text("Wyniki zapisane przez innych graczy oraz lokalna biblioteka gościa pozostaną. Usuwanie może potrwać. Wymagane jest niedawne logowanie.")
+                    OutlinedTextField(confirmation, { confirmation = it.take(4) }, singleLine = true,
+                        label = { Text("Wpisz USUŃ") })
+                }
+            },
+            confirmButton = {
+                TextButton({ erase = false; vm.deleteAccount() }, enabled = confirmation == "USUŃ" && !vm.busy) {
+                    Text("Usuń trwale", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton({ erase = false }) { Text("Anuluj") } })
+    }
 }

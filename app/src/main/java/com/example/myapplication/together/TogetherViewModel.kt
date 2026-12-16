@@ -22,6 +22,7 @@ enum class Page { HOME, HISTORY, SOLO, SETUP, LOGIN, ACCOUNT, JOIN, PASS, PLAY }
 
 @HiltViewModel
 class TogetherViewModel @Inject constructor(
+    http: okhttp3.OkHttpClient,
     private val library: com.example.myapplication.data.repository.LibraryRepository,
     private val api: com.example.myapplication.data.api.TmdbApi,
     private val catalog: PolishCatalog,
@@ -47,7 +48,7 @@ class TogetherViewModel @Inject constructor(
         viewModelScope.launch { library.clearHistory() }
     }
 
-    private val cloud = if (FirebaseApp.getApps(context).any { it.name == FirebaseApp.DEFAULT_APP_NAME }) Online() else null
+    private val cloud = if (FirebaseApp.getApps(context).any { it.name == FirebaseApp.DEFAULT_APP_NAME }) Online(http) else null
     val enabled = cloud != null
     private val clientId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
         .takeIf { it != 0 }?.let { context.getString(it) }
@@ -116,6 +117,12 @@ class TogetherViewModel @Inject constructor(
                 error = "Brak potwierdzenia. Sprawdź połączenie i stan pokoju."
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: Online.RecentLoginNeeded) {
+                error = "Zaloguj się ponownie i spróbuj od razu po zalogowaniu."
+            } catch (_: Online.PrivacyUnavailable) {
+                error = "Usługa prywatności jest niedostępna. Spróbuj później."
+            } catch (_: java.io.IOException) {
+                error = "Brak połączenia z usługą. Sprawdź sieć i stan konta."
             } catch (_: Exception) {
                 error = message
             } finally {
@@ -155,6 +162,10 @@ class TogetherViewModel @Inject constructor(
         go(Page.ACCOUNT)
     }
 
+    fun deleteAccount() = task("Nie potwierdzono usunięcia konta. Sprawdź stan logowania.") {
+        requireNotNull(cloud).deleteAccount()
+    }
+
     fun logout() {
         links = emptyList()
         cloud?.logout()
@@ -166,6 +177,18 @@ class TogetherViewModel @Inject constructor(
         val other = if (id.length == 8) social.resolve(id) else id
         requireNotNull(cloud).invite(other)
         feedback = "Zaproszenie wysłane"
+    }
+
+    fun block(link: Link) = task("Nie udało się zablokować kontaktu.") {
+        social.block(requireNotNull(uid), link)
+        feedback = "Kontakt zablokowany."
+    }
+    fun unblock(other: String) = task("Nie udało się odblokować kontaktu.") {
+        social.unblock(requireNotNull(uid), other)
+        feedback = "Kontakt odblokowany. Znajomość wymaga nowego zaproszenia."
+    }
+    fun visibility(show: Boolean) = task("Nie udało się zmienić widoczności.") {
+        social.visibility(requireNotNull(uid), show)
     }
 
     fun respond(link: Link, accept: Boolean) = task("Nie udało się zmienić zaproszenia.") {
@@ -192,12 +215,11 @@ class TogetherViewModel @Inject constructor(
             require(size in roundSizes)
             val deck = draw(options, size, emptyList()) ?: return@task
             val me = requireNotNull(uid)
-            val newRoom = GroupRound(roomCode(), me, mapOf(me to name.trim()), mapOf(me to ""), deck, majority = majority)
+            val newRoom = GroupRound(roomCode(), me, mapOf(me to name.trim()), mapOf(me to 0), deck, majority = majority)
             host = true
             requireNotNull(cloud).create(newRoom)
             archive.edit().putString("options_${newRoom.code}", gson.toJson(options)).apply()
             observe(newRoom.code)
-            round = newRoom
             page = Page.PLAY
         }
 
@@ -255,7 +277,7 @@ class TogetherViewModel @Inject constructor(
     fun startGroup() = task("Nie udało się rozpocząć rundy.") {
         val game = requireNotNull(round)
         require(host && !game.started && game.names.size >= 2)
-        requireNotNull(cloud).start(game.code)
+        requireNotNull(cloud).start(game)
     }
 
     fun vote(index: Int, yes: Boolean) {
@@ -271,10 +293,10 @@ class TogetherViewModel @Inject constructor(
             return
         }
         val current = round ?: return
-        val ballot = current.votes[uid] ?: return
-        if (!current.started || current.finished || index != ballot.length || index !in current.deck.indices) return
+        val position = current.progress[uid] ?: return
+        if (!current.started || current.finished || index != position || index !in current.deck.indices) return
         task("Nie zapisano decyzji. Spróbuj ponownie.") {
-            requireNotNull(cloud).vote(current.code, ballot + if (yes) "1" else "0")
+            requireNotNull(cloud).vote(current, index, yes)
         }
     }
 
@@ -288,9 +310,9 @@ class TogetherViewModel @Inject constructor(
             task("Nie udało się opuścić pokoju.") {
                 val session = requireNotNull(cloud)
                 if (game.owner == uid) {
-                    session.close(game.code)
+                    session.close(game)
                     archive.edit().remove("options_${game.code}").apply()
-                } else session.leave(game.code)
+                } else session.leave(game)
             }
         }
     }

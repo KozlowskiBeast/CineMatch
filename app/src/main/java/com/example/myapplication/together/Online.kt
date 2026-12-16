@@ -8,7 +8,11 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
-import com.google.firebase.firestore.FieldValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
@@ -17,10 +21,10 @@ import kotlinx.coroutines.tasks.await
 
 data class Link(val id: String, val from: String, val to: String, val accepted: Boolean)
 
-class Online {
+class Online(private val http: okhttp3.OkHttpClient) {
     private val auth = FirebaseAuth.getInstance()
     private val db = FirebaseFirestore.getInstance()
-    private val rooms = db.collection("groupRooms")
+    private val rooms = db.collection("privateRooms")
     private val links = db.collection("links")
     private val gson = Gson()
     val uid get() = auth.currentUser?.uid
@@ -70,40 +74,49 @@ class Online {
         if (accept) doc.update("accepted", true).await() else doc.delete().await()
     }
 
-    suspend fun create(round: GroupRound) {
-        rooms.document(round.code).set(mapOf(
-            "owner" to round.owner, "names" to round.names, "votes" to round.votes,
-            "number" to 1L, "majority" to round.majority,
-            "started" to false, "deck" to gson.toJson(round.deck), "count" to round.deck.size,
-            "created" to FieldValue.serverTimestamp()
-        )).await()
-    }
-
-    suspend fun join(code: String, name: String) {
-        require(code.matches(Regex("[0-9]{6}")))
-        val me = requireNotNull(uid)
-        val room = rooms.document(code)
-        try {
-            room.update("names.$me", name, "votes.$me", "").await()
-        } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
-            // An existing member can resume without resetting their ballot.
-            if (e.code != com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
-            require(room.get(com.google.firebase.firestore.Source.SERVER).await().exists())
+    private suspend fun send(payload: Map<String,Any>, path: String = "room") {
+        val user = requireNotNull(auth.currentUser)
+        val token = requireNotNull(user.getIdToken(false).await().token)
+        require(uid == user.uid)
+        val request = Request.Builder()
+            .url("https://cinematch-privacy.cinematch-985c3.workers.dev/$path")
+            .header("Authorization","Bearer $token")
+            .post(gson.toJson(payload).toRequestBody("application/json".toMediaType())).build()
+        withContext(Dispatchers.IO) {
+            http.newCall(request).execute().use {
+                if (it.code == 401) throw RecentLoginNeeded()
+                if (it.code == 503 || it.code == 404) throw PrivacyUnavailable()
+                check(it.isSuccessful)
+            }
         }
     }
 
-    suspend fun replay(game: GroupRound, picks: List<Pick>) {
-        require(game.finished && game.owner == uid && picks.size == game.deck.size)
-        rooms.document(game.code).update(mapOf(
-            "deck" to gson.toJson(picks),
-            "votes" to game.names.mapValues { "" },
-            "number" to game.number + 1
-        )).await()
+    class RecentLoginNeeded : Exception()
+    class PrivacyUnavailable : Exception()
+
+    suspend fun deleteAccount() {
+        val id = requireNotNull(uid)
+        send(mapOf("confirm" to id),"account/delete")
+        if (uid == id) auth.signOut()
     }
 
-    suspend fun start(code: String) {
-        rooms.document(code).update("started", true).await()
+    suspend fun create(round: GroupRound) = send(mapOf("action" to "create","code" to round.code,
+        "name" to round.names.getValue(round.owner),"deck" to round.deck,"majority" to round.majority))
+
+    suspend fun join(code: String, name: String) {
+        require(code.matches(Regex("[0-9]{6}")))
+        send(mapOf("action" to "join","code" to code,"name" to name))
     }
+
+    private fun command(game: GroupRound, action: String): Map<String,Any> =
+        mapOf("action" to action,"code" to game.code,"expires" to game.expires,"number" to game.number)
+
+    suspend fun replay(game: GroupRound, picks: List<Pick>) = send(command(game,"replay") + ("deck" to picks))
+    suspend fun start(game: GroupRound) = send(command(game,"start"))
+    suspend fun vote(game: GroupRound, index: Int, yes: Boolean) =
+        send(command(game,"vote") + mapOf("index" to index,"yes" to yes))
+    suspend fun leave(game: GroupRound) = send(command(game,"leave"))
+    suspend fun close(game: GroupRound) = send(command(game,"close"))
 
     fun watch(code: String, error: () -> Unit, change: (GroupRound) -> Unit): ListenerRegistration =
         rooms.document(code).addSnapshotListener(MetadataChanges.INCLUDE) { doc, failure ->
@@ -113,28 +126,20 @@ class Online {
             } else if (!doc.metadata.hasPendingWrites()) {
                 val round = runCatching {
                     val deck = gson.fromJson(doc.getString("deck"), Array<Pick>::class.java).toList()
-                    require(deck.size.toLong() == doc.getLong("count"))
+                    require(doc.getLong("expires") != null)
                     require(deck.all { it.type in com.example.myapplication.data.model.MediaType.entries &&
                         it.title.length <= 200 && (it.poster == null || it.poster.matches(Regex("/[a-zA-Z0-9_.-]+"))) })
-                    fun fields(key: String) = (doc.get(key) as Map<*, *>).entries.associate {
-                        it.key as String to (it.value as String)
+                    val names = (doc.get("names") as Map<*, *>).entries.associate { it.key as String to it.value as String }
+                    val progress = (doc.get("progress") as Map<*, *>).entries.associate {
+                        it.key as String to (it.value as Number).toInt()
                     }
-                    GroupRound(code, requireNotNull(doc.getString("owner")), fields("names"),
-                        fields("votes"), deck, doc.getBoolean("started") == true,
-                        doc.getLong("number") ?: 1L, doc.getBoolean("majority") == true)
+                    val result = doc.getString("result")?.let { gson.fromJson(it, IntArray::class.java).toList() }
+                    GroupRound(code, requireNotNull(doc.getString("owner")), names, progress, deck,
+                        doc.getBoolean("started") == true,requireNotNull(doc.getLong("number")),
+                        doc.getBoolean("majority") == true,requireNotNull(doc.getLong("expires")),result)
                 }
                 round.onSuccess(change).onFailure { error() }
             }
         }
 
-    suspend fun vote(code: String, ballot: String) {
-        rooms.document(code).update("votes.${requireNotNull(uid)}", ballot).await()
-    }
-
-    suspend fun leave(code: String) {
-        val me = requireNotNull(uid)
-        rooms.document(code).update("names.$me", FieldValue.delete(), "votes.$me", FieldValue.delete()).await()
-    }
-
-    suspend fun close(code: String) { rooms.document(code).delete().await() }
 }

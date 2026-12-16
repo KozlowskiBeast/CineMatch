@@ -132,6 +132,7 @@ fun TogetherScreen(
                     when {
                         !round.started -> {
                             Heading("Pokój ${round.code}")
+                            Text("Gracze widzą postęp i wspólny wynik. Przy dwóch osobach wynik może ujawnić decyzję drugiej osoby.")
                             CopyValue("Kopiuj kod", round.code)
                             if (vm.host && round.names.size < 10) FriendPicker(vm)
                             Text("Gracze: ${round.names.size}/10", style = MaterialTheme.typography.titleLarge)
@@ -140,14 +141,14 @@ fun TogetherScreen(
                                     (if (id == vm.uid) " · Ty" else ""))
                             }
                             if (vm.host) {
-                                Text("Udostępnij kod grupie. Po starcie nowe osoby nie mogą dołączyć.")
+                                Text("Kod umożliwia wejście do pokoju. Udostępnij go tylko uczestnikom.")
                                 Button(vm::startGroup, Modifier.fillMaxWidth(),
                                     enabled = round.names.size >= 2 && !vm.busy) { Text("Rozpocznij głosowanie") }
                             } else Text("Czekamy, aż gospodarz rozpocznie głosowanie.")
                         }
                         round.finished -> {
                             if (vm.round == null) {
-                                Text("Pokój zamknięty. Wyniki pozostają na telefonie.")
+                                Text("Pokój zamknięty. Dopasowania znajdziesz w historii.")
                             } else if (vm.host && vm.round!!.names.size < 2) {
                                 Text("Pozostali gracze wyszli. Do kolejnej gry utwórz nowy pokój.")
                             } else if (vm.host) {
@@ -160,7 +161,7 @@ fun TogetherScreen(
                         else -> {
                             Text("Pokój ${round.code} · Ukończyło ${round.completed} z ${round.names.size}")
                             val me = vm.uid.orEmpty()
-                            Voting(round.deck, round.names.getValue(me), round.votes.getValue(me).length, vm, onMovieClick)
+                            Voting(round.deck, round.names.getValue(me), round.progress.getValue(me), vm, onMovieClick)
                         }
                     }
                 } ?: Text("Łączę z pokojem…")

@@ -1,13 +1,13 @@
 rules_version = '2';
-// groupRooms/{code}: immutable owner, creation timestamp, deck JSON and count.
-// number increments on replay, majority selects 70% consensus. Both default for old rooms.
-// names and votes are maps keyed by Firebase UID. Only the owner starts the round.
-// rooms and links retain the original two-player and contact schemas.
+// privateRooms contains progress and final matches. No client access to roomSecrets.
+// The privacy Worker owns writes and expiration. v1/v2 rooms are retired.
 // profiles: immutable 8-character code, editable alias. friendCodes: owner UID.
 // presence: server timestamp, accepted contacts only. inbox: room or title from a friend.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signed() { return request.auth != null; }
+    function signed() {
+      return request.auth != null && !exists(/databases/$(database)/documents/deletions/$(request.auth.uid));
+    }
     function me() { return request.auth.uid; }
     function validUid(id) { return id is string && id.matches('[A-Za-z0-9]{10,128}'); }
     function name(value) { return value is string && value.size() > 0 && value.size() <= 24; }
@@ -17,7 +17,11 @@ service cloud.firestore {
       return exists(path) && (get(path).data.accepted ||
         (pending && get(path).data.members[0] == a));
     }
-    function friends(a,b) { return linked(a,b,false) || linked(b,a,false); }
+    function permitted(a,b) {
+      return !exists(/databases/$(database)/documents/profiles/$(a)/blocks/$(b))
+        && !exists(/databases/$(database)/documents/profiles/$(b)/blocks/$(a));
+    }
+    function friends(a,b) { return permitted(a,b) && (linked(a,b,false) || linked(b,a,false)); }
     match /users/{uid} {
       function own() {
         return signed() && me() == uid && request.auth.token.firebase.sign_in_provider != 'anonymous';
@@ -80,19 +84,25 @@ service cloud.firestore {
         return d.keys().hasOnly(['alias','code']) && name(d.alias) && d.alias.matches('.*[^ ].*')
           && d.code is string && d.code.matches('[A-Z2-9]{8}');
       }
-      allow get: if signed() && (id == me() || linked(id,me(),true) ||
+      allow get: if signed() && (id == me() || (permitted(me(),id) && (linked(id,me(),true) ||
         (exists(/databases/$(database)/documents/links/$(me() + '_' + id))
         && (get(/databases/$(database)/documents/links/$(me() + '_' + id)).data.accepted
-          || get(/databases/$(database)/documents/links/$(me() + '_' + id)).data.members[0] == id)));
+          || get(/databases/$(database)/documents/links/$(me() + '_' + id)).data.members[0] == id)))));
       allow create: if signed() && id == me() && validUid(id) && profile(request.resource.data)
         && getAfter(/databases/$(database)/documents/friendCodes/$(request.resource.data.code)).data.owner == id;
       allow update: if signed() && id == me() && profile(request.resource.data)
         && request.resource.data.code == resource.data.code;
+      match /blocks/{other} {
+        allow read, delete: if signed() && me() == id;
+        allow create, update: if signed() && me() == id && validUid(other) && other != id
+          && request.resource.data.keys().hasOnly(['label'])
+          && request.resource.data.label is string && request.resource.data.label.size() <= 32;
+      }
       match /inbox/{message} {
         function lobby(code) {
-          let room = get(/databases/$(database)/documents/groupRooms/$(code)).data;
+          let room = get(/databases/$(database)/documents/privateRooms/$(code)).data;
           return room.owner == me() && !room.started && !(id in room.names)
-            && request.time < room.created + duration.value(2,'h');
+            && request.time.toMillis() < room.expires;
         }
         function validMail(d) {
           return d.keys().hasOnly(['sender','sent','kind','room','item','title'])
@@ -110,7 +120,8 @@ service cloud.firestore {
     match /presence/{id} {
       allow get: if signed() && (me() == id || friends(me(),id));
       allow create, update: if signed() && me() == id
-        && request.resource.data.keys().hasOnly(['seen']) && request.resource.data.seen == request.time;
+        && ((request.resource.data.keys().hasOnly(['seen']) && request.resource.data.get('seen',null) == request.time)
+          || (request.resource.data.keys().hasOnly(['hidden']) && request.resource.data.get('hidden',false) == true));
     }
 
     match /links/{link} {
@@ -125,113 +136,18 @@ service cloud.firestore {
       allow get: if signed() && me() in resource.data.members;
       allow list: if signed() && request.query.limit <= 100 && me() in resource.data.members;
       allow create: if signed() && valid(request.resource.data)
-        && request.resource.data.members[0] == me() && !request.resource.data.accepted;
+        && request.resource.data.members[0] == me() && !request.resource.data.accepted
+        && !exists(/databases/$(database)/documents/deletions/$(request.resource.data.members[1]))
+        && permitted(me(),request.resource.data.members[1]);
       allow update: if signed() && valid(request.resource.data)
-        && resource.data.members[1] == me() && !resource.data.accepted
+        && resource.data.members[1] == me() && !resource.data.accepted && permitted(me(),resource.data.members[0])
         && request.resource.data.accepted && request.resource.data.members == resource.data.members;
       allow delete: if signed() && me() in resource.data.members;
     }
 
-    match /groupRooms/{code} {
-      function active(d) { return request.time < d.created + duration.value(2, 'h'); }
-      function valid(d) {
-        let fields = ['owner','names','votes','created','started','count','deck'];
-        return d.keys().hasOnly(fields.concat(['number','majority'])) && d.keys().hasAll(fields)
-          && d.get('number', 1) is int && d.get('majority', false) is bool
-          && code.matches('[0-9]{6}') && validUid(d.owner)
-          && d.created is timestamp && d.started is bool
-          && d.count is int && d.count >= 1 && d.count <= 30
-          && d.deck is string && d.deck.size() > 0 && d.deck.size() <= 16000
-          && d.names is map && d.votes is map && d.owner in d.names
-          && d.names.size() <= 10 && d.names.keys().toSet() == d.votes.keys().toSet();
-      }
-      function newPlayer(d) {
-        return validUid(me()) && name(d.names[me()]) && d.names[me()].matches('.*[^ ].*')
-          && d.votes[me()] == '';
-      }
-      function ownFields(a,b) {
-        return b.diff(a).affectedKeys().hasOnly(['names','votes'])
-          && b.names.diff(a.names).affectedKeys().hasOnly([me()])
-          && b.votes.diff(a.votes).affectedKeys().hasOnly([me()]);
-      }
-      function membership(a,b) {
-        return ownFields(a,b) && (
-          (!a.started && !(me() in a.names) && newPlayer(b))
-          || (me() != a.owner && me() in a.names && !(me() in b.names)));
-      }
-      function start(a,b) {
-        return me() == a.owner && !a.started && b.started && a.names.size() >= 2
-          && b.diff(a).affectedKeys().hasOnly(['started']);
-      }
-      // Only a completed ballot from every current member permits a new deck.
-      function complete(d) {
-        let v = d.votes.values();
-        let n = d.count;
-        return v.size() >= 2 && v[0].size() == n && v[1].size() == n
-          && (v.size() <= 2 || v[2].size() == n)
-          && (v.size() <= 3 || v[3].size() == n)
-          && (v.size() <= 4 || v[4].size() == n)
-          && (v.size() <= 5 || v[5].size() == n)
-          && (v.size() <= 6 || v[6].size() == n)
-          && (v.size() <= 7 || v[7].size() == n)
-          && (v.size() <= 8 || v[8].size() == n)
-          && (v.size() <= 9 || v[9].size() == n);
-      }
-      function replay(a,b) {
-        return a.owner == me() && a.started && b.get('number', 1) == a.get('number', 1) + 1
-          && b.diff(a).affectedKeys().hasOnly(['number','votes','deck'])
-          && b.deck != a.deck && b.votes.values().hasOnly(['']) && complete(a);
-      }
-      function vote(a,b) {
-        return a.started && me() in a.votes && me() in b.votes
-          && ownFields(a,b) && b.names == a.names
-          && a.votes[me()].size() < a.count
-          && (b.votes[me()] == a.votes[me()] + '0' || b.votes[me()] == a.votes[me()] + '1');
-      }
-      allow create: if signed() && valid(request.resource.data)
-        && request.resource.data.created == request.time && request.resource.data.owner == me()
-        && request.resource.data.get('number', 1) == 1
-        && !request.resource.data.started && request.resource.data.names.size() == 1
-        && newPlayer(request.resource.data);
-      allow get: if signed() && active(resource.data) && me() in resource.data.names;
-      allow update: if signed() && active(resource.data) && valid(request.resource.data)
-        && (start(resource.data, request.resource.data) || membership(resource.data, request.resource.data)
-          || vote(resource.data, request.resource.data) || replay(resource.data, request.resource.data));
-      allow delete: if signed() && me() == resource.data.owner;
-    }
-
-    match /rooms/{code} {
-      function member(d) { return me() == d.owner || me() == d.partner; }
-      function active(d) { return request.time < d.created + duration.value(2, 'h'); }
-      function votes(v, n) { return v is string && v.matches('[01]*') && v.size() <= n; }
-      function valid(d) {
-        return code.matches('[0-9]{6}')
-          && d.keys().hasOnly(['owner','host','partner','guest','deck','count','first','second','created'])
-          && validUid(d.owner) && name(d.host) && d.created is timestamp
-          && ((d.partner == '' && d.guest == '') ||
-              (validUid(d.partner) && d.partner != d.owner && name(d.guest)))
-          && d.deck is string && d.deck.size() > 0 && d.deck.size() <= 16000
-          && d.count is int && d.count >= 1 && d.count <= 10
-          && votes(d.first, d.count) && votes(d.second, d.count);
-      }
-      function joining(old, d) {
-        return old.partner == '' && me() == d.partner && me() != old.owner
-          && d.diff(old).affectedKeys().hasOnly(['partner','guest']);
-      }
-      function append(old, d, field) {
-        return old.partner != '' && d.diff(old).affectedKeys().hasOnly([field])
-          && (d[field] == old[field] + '0' || d[field] == old[field] + '1');
-      }
-      allow create: if signed() && valid(request.resource.data)
-        && request.resource.data.owner == me() && request.resource.data.partner == ''
-        && request.resource.data.created == request.time
-        && request.resource.data.first == '' && request.resource.data.second == '';
-      allow get: if signed() && member(resource.data) && active(resource.data);
-      allow update: if signed() && active(resource.data) && valid(request.resource.data)
-        && (joining(resource.data, request.resource.data)
-          || (me() == resource.data.owner && append(resource.data, request.resource.data, 'first'))
-          || (me() == resource.data.partner && append(resource.data, request.resource.data, 'second')));
-      allow delete: if signed() && member(resource.data);
+    // Only the privacy service writes snapshots. Ballots and purge jobs have no client access.
+    match /privateRooms/{code} {
+      allow get: if signed() && me() in resource.data.names && request.time.toMillis() < resource.data.expires;
     }
   }
 }

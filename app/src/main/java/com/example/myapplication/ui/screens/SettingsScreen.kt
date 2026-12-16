@@ -151,6 +151,7 @@ fun SettingsScreen(
             com.example.myapplication.ui.components.CineHeading("Profil", Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp))
             Spacer(modifier = Modifier.height(16.dp))
             LibraryAccount(viewModel)
+            PrivacyDetails()
             ProfileCard(
                 username = username,
                 avatarUri = avatarUri,
@@ -394,4 +395,26 @@ private fun LibraryAccount(vm: SettingsViewModel) {
             confirmButton = { TextButton(onClick = { vm.confirmImport() }, enabled = !busy) { Text("Importuj") } },
             dismissButton = { TextButton(onClick = { vm.preview.value = null }) { Text("Pomiń") } })
     }
+}
+
+@androidx.compose.runtime.Composable
+private fun PrivacyDetails() {
+    var show by remember { mutableStateOf(false) }
+    TextButton({ show = true }, Modifier.padding(horizontal = 12.dp)) { Text("Prywatność i dane") }
+    if (show) AlertDialog(
+        onDismissRequest = { show = false },
+        title = { Text("Prywatność i dane") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Konto", style = MaterialTheme.typography.titleSmall)
+                Text("Firebase obsługuje logowanie, bibliotekę, ustawienia VOD, znajomych i historię. Gość ma wspólną lokalną bibliotekę na tym urządzeniu. Import nie usuwa oryginału. Pamięć podręczna umożliwia pracę offline.")
+                Text("Znajomi", style = MaterialTheme.typography.titleSmall)
+                Text("Znajomi widzą pseudonim oraz opcjonalny status z ostatnich dwóch minut. W Match → Pokoje i znajomi możesz ukryć status, zablokować kontakt lub usunąć konto.")
+                Text("Pokoje", style = MaterialTheme.typography.titleSmall)
+                Text("Cloudflare przetwarza token logowania i głosy. Gracze widzą skład, postęp i dopasowania. Z wyniku można czasem wywnioskować cudzy wybór. Serwer usuwa głosy po obliczeniu wyniku. Pokój wygasa po 2 godzinach. Sprzątanie działa co 15 minut, wiadomości są usuwane po 30 dniach.")
+                Text("Katalog", style = MaterialTheme.typography.titleSmall)
+                Text("Zapytania i filtry trafiają przez Cloudflare do TMDB. Plakaty pobieramy z TMDB. Dostawcy połączeń otrzymują dane techniczne, w tym adres IP. Historia dopasowań innych graczy może zawierać Twój identyfikator.")
+            }
+        },
+        confirmButton = { TextButton({ show = false }) { Text("Zamknij") } })
 }

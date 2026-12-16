@@ -8,20 +8,25 @@ class GroupRoundTest {
     private val deck = demoPicks(Choice.BOTH)
     private fun group(n: Int): GroupRound {
         val names = (1..n).associate { "uid$it" to "Gracz $it" }
-        return GroupRound("123456", "uid1", names, names.mapValues { "11111" }, deck, true)
+        return GroupRound("123456", "uid1", names, names.mapValues { deck.size }, deck, true)
     }
 
-    @Test fun onlyShowUnanimousMatchesWhenEveryoneFinishes() {
+    @Test fun progressAloneDoesNotRevealMatches() {
         for (n in 2..10) {
             val game = group(n)
-            val waiting = game.copy(votes = game.votes + ("uid$n" to "1000"))
+            val waiting = game.copy(progress = game.progress + ("uid$n" to 4))
             assertFalse(waiting.finished)
             assertTrue(waiting.matches.isEmpty())
             assertEquals(n - 1, waiting.completed)
-            assertEquals(deck.take(1), game.copy(votes = game.votes + ("uid$n" to "10000")).matches)
+            assertFalse(game.finished)
+            assertTrue(game.copy(resultIndices = emptyList()).finished)
+            assertEquals(deck.take(1), game.copy(resultIndices = listOf(0)).matches)
         }
     }
-
+    @Test(expected = IllegalArgumentException::class)
+    fun refuseEarlyResults() { group(2).copy(progress = mapOf("uid1" to 4,"uid2" to 5),resultIndices = listOf(0)) }
+    @Test(expected = IllegalArgumentException::class)
+    fun refuseInvalidCard() { group(2).copy(resultIndices = listOf(5)) }
     @Test(expected = IllegalArgumentException::class)
     fun refuseEleventhPlayer() { group(11) }
 }
