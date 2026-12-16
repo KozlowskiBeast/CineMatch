@@ -2,9 +2,9 @@
 
 Aplikacja na Androida do wybierania filmów i seriali dostępnych w Polsce. Każda osoba w pokoju ocenia ten sam zestaw tytułów, a po głosowaniu grupa dostaje listę wspólnych wyborów.
 
-## Etap 3 — wersja do testów
+## Etap 3 — prywatne pokoje online
 
-Pokoje online, blokowanie, ukrywanie statusu i usuwanie konta wymagają [wdrożenia usługi prywatności](docs/prywatnosc.md). Reguły etapu 3 wyłączają starszy protokół pokojów. Nie aktualizuj samej produkcyjnej bazy bez przygotowania klientów i serwera.
+Dla CineMatch wdrożono reguły Firestore, indeksy i usługę Cloudflare Workers. Przy konfiguracji własnego projektu skorzystaj z [instrukcji wdrożenia](docs/prywatnosc.md). Reguły etapu 3 wyłączają starszy protokół pokojów. Nie aktualizuj samej produkcyjnej bazy bez przygotowania klientów i serwera.
 
 ## Pierwsze uruchomienie
 
@@ -59,3 +59,11 @@ Dane i plakaty pochodzą z [TMDB](https://www.themoviedb.org/), informacje o dos
 ## Rozwój biblioteki
 
 [Warstwa dostępu do biblioteki i plan synchronizacji](docs/biblioteka.md) opisuje konfigurację Firestore i migrację z urządzenia.
+
+### Test integracyjny pokoju
+
+Test OnlineRoundTest łączy się z rzeczywistym projektem Firebase i Workerem CineMatch. Tworzy dwie niezależne sesje anonimowe, sprawdza głosowanie, wynik, zamknięcie pokoju i usuwa konta testowe. Domyślnie jest pomijany. Na emulatorze z konfiguracją CineMatch uruchom go świadomie poleceniem w PowerShell
+
+```powershell
+.\gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.liveRooms=true"
+```
