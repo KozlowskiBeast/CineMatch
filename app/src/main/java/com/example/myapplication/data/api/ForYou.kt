@@ -1,7 +1,7 @@
 package com.example.myapplication.data.api
 
 import android.content.Context
-import com.example.myapplication.data.local.dao.MovieDao
+import com.example.myapplication.data.repository.LibraryRepository
 import com.example.myapplication.data.model.MediaType
 import com.example.myapplication.data.model.Movie
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -15,7 +15,7 @@ import javax.inject.Inject
 data class Suggestion(val movie: Movie, val reason: String)
 
 class ForYou @Inject constructor(
-    private val dao: MovieDao,
+    private val library: LibraryRepository,
     private val api: TmdbApi,
     private val catalog: PolishCatalog,
     private val rotation: Rotation,
@@ -31,9 +31,9 @@ class ForYou @Inject constructor(
     }
 
     suspend fun load(previous: List<Movie>): List<Suggestion> = coroutineScope {
-        val watched = dao.getWatchedMovies().first()
-        val decisions = dao.getMatchedMovies().first()
-        val genres = dao.getFavoriteGenres().first().associate { it.id to it.name }
+        val watched = library.getWatchedMovies().first()
+        val decisions = library.getMatchedMovies().first()
+        val genres = library.getFavoriteGenres().first().associate { it.id to it.name }
         val platforms = platforms()
         val watchedKeys = watched.map { "${it.type.path}/${it.id}" }.toSet()
         val ratedKeys = watched.filter { it.userRating != null }.map { "${it.type.path}/${it.id}" }.toSet()

@@ -1,6 +1,6 @@
 package com.example.myapplication.data.api
 
-import com.example.myapplication.data.local.dao.MovieDao
+import com.example.myapplication.data.repository.LibraryRepository
 import com.example.myapplication.data.model.MediaType
 import com.example.myapplication.data.model.Movie
 import com.example.myapplication.data.model.WatchProvider
@@ -61,7 +61,7 @@ private fun todayInPoland() = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply 
 @Singleton
 class PolishCatalog @Inject constructor(
     private val api: TmdbApi,
-    private val dao: MovieDao,
+    private val library: LibraryRepository,
     private val rotation: Rotation
 ) {
     private val cinemaLock = Mutex()
@@ -107,7 +107,7 @@ class PolishCatalog @Inject constructor(
 
     suspend fun inCinema(id: Int) = optionalCinema().any { it.id == id }
 
-    private suspend fun watched() = dao.getWatchedMovies().first().map { "${it.type.path}/${it.id}" }.toSet()
+    private suspend fun watched() = library.getWatchedMovies().first().map { "${it.type.path}/${it.id}" }.toSet()
 
     // Search, on-air and recommendation endpoints lack the Polish VOD filters.
     suspend fun verify(candidates: List<Movie>, platforms: Set<Int> = emptySet()): List<Movie> = coroutineScope {

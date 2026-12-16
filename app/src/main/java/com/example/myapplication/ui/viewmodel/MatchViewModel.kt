@@ -8,7 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.myapplication.data.local.dao.MovieDao
+import com.example.myapplication.data.repository.LibraryRepository
 import com.example.myapplication.data.local.entity.MatchedMovieEntity
 import com.example.myapplication.data.model.Movie
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -22,7 +22,7 @@ import javax.inject.Inject
 @HiltViewModel
 class MatchViewModel @Inject constructor(
     private val catalog: PolishCatalog,
-    private val movieDao: MovieDao
+    private val library: LibraryRepository
 ) : ViewModel() {
 
     private val _movies = MutableStateFlow<List<Movie>>(emptyList())
@@ -40,7 +40,7 @@ class MatchViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(movieDao.getMatchedMovies(), movieDao.getWatchedMovies()) { decisions, watched ->
+            combine(library.getMatchedMovies(), library.getWatchedMovies()) { decisions, watched ->
                 decisions to watched
             }.collect { (decisions, watched) ->
                 val keys = decisions.map { "${it.type.path}/${it.id}" }.toSet() +
@@ -100,7 +100,7 @@ class MatchViewModel @Inject constructor(
         _movies.value = _movies.value.drop(1)
         if (matchType == "SUPER_LIKE") superLikes++
         viewModelScope.launch {
-            movieDao.insertMatchedMovie(
+            library.insertMatchedMovie(
                 MatchedMovieEntity(movie.id, movie.title, movie.posterPath, movie.voteAverage, matchType, type = movie.type)
             )
         }

@@ -51,3 +51,7 @@ Nie dodawaj do Git lokalnych ustawień, kluczy podpisu, konfiguracji Firebase an
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 Dane i plakaty pochodzą z [TMDB](https://www.themoviedb.org/), informacje o dostępności VOD z [JustWatch](https://www.justwatch.com/pl) za pośrednictwem TMDB. Oferta może wymagać dopłaty. Dostępność w Polsce nie gwarantuje polskiej ścieżki dźwiękowej ani napisów.
+
+## Rozwój biblioteki
+
+[Warstwa dostępu do biblioteki i plan synchronizacji](docs/biblioteka.md) opisuje stan lokalny oraz projekt migracji do Firestore.

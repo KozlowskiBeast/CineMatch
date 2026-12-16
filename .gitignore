@@ -17,3 +17,7 @@ local.properties
 /.idea/deviceManager.xml
 /app/google-services.json
 /.firebase/
+
+/.wrangler/
+/.idea/appInsightsSettings.xml
+/.idea/deploymentTargetSelector.xml

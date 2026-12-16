@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.combine
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.data.api.TmdbApi
-import com.example.myapplication.data.local.dao.MovieDao
+import com.example.myapplication.data.repository.LibraryRepository
 import com.example.myapplication.data.local.entity.WatchedMovieEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,25 +27,25 @@ enum class HistoryTab {
 
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
-    private val movieDao: MovieDao,
+    private val library: LibraryRepository,
     private val forYou: ForYou,
     private val tmdbApi: TmdbApi
 ) : ViewModel() {
 
-    val watchedMovies: StateFlow<List<WatchedMovieEntity>> = movieDao.getWatchedMovies()
+    val watchedMovies: StateFlow<List<WatchedMovieEntity>> = library.getWatchedMovies()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
 
-    val saved = movieDao.watchlist()
+    val saved = library.watchlist()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val liked = movieDao.likedTitles()
+    val liked = library.likedTitles()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun removeSaved(item: com.example.myapplication.data.local.entity.WatchlistEntity) {
-        viewModelScope.launch { movieDao.removeSaved(item.type, item.id) }
+        viewModelScope.launch { library.removeSaved(item.type, item.id) }
     }
 
     private val _selectedTab = MutableStateFlow(HistoryTab.SAVED)
@@ -63,7 +63,7 @@ class HistoryViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    val favorites = movieDao.getFavoriteGenres().stateIn(
+    val favorites = library.getFavoriteGenres().stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
     )
     private val _options = MutableStateFlow<List<FavoriteGenreEntity>>(emptyList())
@@ -87,14 +87,14 @@ class HistoryViewModel @Inject constructor(
 
     fun saveGenres(ids: Set<Int>) {
         viewModelScope.launch {
-            movieDao.replaceFavoriteGenres(_options.value.filter { it.id in ids })
+            library.replaceFavoriteGenres(_options.value.filter { it.id in ids })
         }
     }
 
     private var previousInputs: List<Any>? = null
 
     suspend fun observeSuggestions() {
-        combine(movieDao.getWatchedMovies(), movieDao.getMatchedMovies(), movieDao.getFavoriteGenres()) {
+        combine(library.getWatchedMovies(), library.getMatchedMovies(), library.getFavoriteGenres()) {
             watched, decisions, genres -> listOf<Any>(watched, decisions, genres, forYou.platforms())
         }.collect { inputs ->
             if (previousInputs != inputs) {
@@ -110,7 +110,7 @@ class HistoryViewModel @Inject constructor(
 
     fun updateUserRating(movie: WatchedMovieEntity, userRating: Float) {
         viewModelScope.launch {
-            movieDao.updateWatchedMovieRating(movie.id, movie.type, userRating)
+            library.updateWatchedMovieRating(movie.id, movie.type, userRating)
 
         }
     }
@@ -142,7 +142,7 @@ class HistoryViewModel @Inject constructor(
 
     fun deleteWatchedMovie(movie: WatchedMovieEntity) {
         viewModelScope.launch {
-            movieDao.deleteWatchedMovie(movie)
+            library.deleteWatchedMovie(movie)
         }
     }
 }
