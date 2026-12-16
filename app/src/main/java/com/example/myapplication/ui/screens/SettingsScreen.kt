@@ -150,6 +150,7 @@ fun SettingsScreen(
         ) {
             com.example.myapplication.ui.components.CineHeading("Profil", Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp))
             Spacer(modifier = Modifier.height(16.dp))
+            LibraryAccount(viewModel)
             ProfileCard(
                 username = username,
                 avatarUri = avatarUri,
@@ -256,7 +257,7 @@ fun ProfileCard(username: String, avatarUri: String?, onEditClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
                 Text(
-                    text = "Profil lokalny",
+                    text = "Nazwa w aplikacji • zdjęcie na urządzeniu",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f)
                 )
@@ -359,5 +360,38 @@ fun SettingsSwitchItem(
             checked = checked,
             onCheckedChange = null // null, bo przechwytujemy kliknięcie na całym wierszu (Row clickable)
         )
+    }
+}
+@androidx.compose.runtime.Composable
+private fun LibraryAccount(vm: SettingsViewModel) {
+    val library = vm.library
+    val status by library.status.collectAsState()
+    val preview by vm.preview.collectAsState()
+    val busy by vm.importing.collectAsState()
+    val message by vm.importMessage.collectAsState()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        library.account?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
+        Text(status, style = MaterialTheme.typography.bodyMedium)
+        if (library.owner == null) {
+            Text("Logowanie i rejestracja w zakładce Match.", style = MaterialTheme.typography.bodySmall)
+        } else {
+            if (status.startsWith("Błąd")) TextButton(onClick = library::retry) { Text("Ponów połączenie") }
+            for (legacy in listOf(true,false)) {
+                if (!legacy || !library.imported(true)) {
+                    TextButton(enabled = !busy, onClick = { vm.prepareImport(legacy) }) {
+                        Text(if (legacy) "Importuj dane sprzed aktualizacji" else "Importuj dane gościa")
+                    }
+                }
+            }
+            if (busy) Text("Trwa import…")
+            if (message.isNotBlank()) Text(message)
+        }
+    }
+    preview?.let { data ->
+        AlertDialog(onDismissRequest = { vm.preview.value = null },
+            title = { Text("Przenieść dane na konto?") },
+            text = { Text("Konto: ${library.account}\nTytuły: ${data.films.size} • Rundy: ${data.records.size} • Ustawienia: ${data.preferences.size}\n\nPotwierdź tylko, jeśli wszystkie dane są Twoje. Zachowamy istniejące decyzje w chmurze. Oryginał pozostanie na urządzeniu.") },
+            confirmButton = { TextButton(onClick = { vm.confirmImport() }, enabled = !busy) { Text("Importuj") } },
+            dismissButton = { TextButton(onClick = { vm.preview.value = null }) { Text("Pomiń") } })
     }
 }

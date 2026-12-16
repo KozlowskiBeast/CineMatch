@@ -42,7 +42,7 @@ internal fun Login(vm: TogetherViewModel) {
         }
     }
     OutlinedButton(vm::guest, Modifier.fillMaxWidth(), enabled = !vm.busy) { Text("Graj jako gość") }
-    Text("Po wylogowaniu nie odzyskasz konta gościa. Biblioteka jest wspólna dla tego urządzenia.",
+    Text("Po wylogowaniu nie odzyskasz konta gościa. Biblioteka gościa pozostaje na urządzeniu. Konto e-mail lub Google ma osobną bibliotekę w chmurze.",
         style = MaterialTheme.typography.bodySmall)
 }
 

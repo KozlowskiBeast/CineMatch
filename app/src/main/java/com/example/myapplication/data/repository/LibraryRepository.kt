@@ -1,36 +1,150 @@
 package com.example.myapplication.data.repository
 
-import com.example.myapplication.data.local.dao.MovieDao
-import com.example.myapplication.data.local.entity.FavoriteGenreEntity
-import com.example.myapplication.data.local.entity.MatchedMovieEntity
-import com.example.myapplication.data.local.entity.WatchedMovieEntity
-import com.example.myapplication.data.local.entity.WatchlistEntity
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.room.Room
+import com.example.myapplication.data.local.MovieDatabase
+import com.example.myapplication.data.local.dao.*
+import com.example.myapplication.data.local.entity.*
 import com.example.myapplication.data.model.MediaType
-import javax.inject.Inject
-import javax.inject.Singleton
+import com.example.myapplication.together.MatchRecord
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.gson.Gson
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.ActivityRetainedLifecycle
+import dagger.hilt.android.components.ActivityRetainedComponent
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.android.scopes.ActivityRetainedScoped
+import kotlinx.coroutines.flow.*
 
-/** The library boundary. Keep compound operations atomic in the backing store. */
-@Singleton
-class LibraryRepository @Inject constructor(private val local: MovieDao) {
-    fun libraryStats() = local.libraryStats()
-    fun watchlist() = local.watchlist()
-    fun isSaved(type: MediaType, id: Int) = local.isSaved(type, id)
-    suspend fun saveForLater(item: WatchlistEntity) = local.saveForLater(item)
-    suspend fun removeSaved(type: MediaType, id: Int) = local.removeSaved(type, id)
+data class DiscoveryPrefs(val ids: Set<Int> = emptySet(), val mode: String? = null)
+internal data class ImportData(val films: Map<String,Fields>, val records: List<MatchRecord>, val preferences: Fields)
+private fun SharedPreferences.selection() = DiscoveryPrefs(
+    getStringSet("discoveryPlatforms", emptySet()).orEmpty().mapNotNull { it.toIntOrNull() }.toSet(),
+    getString("discoveryMode",null))
+private fun DiscoveryPrefs.fields() = mapOf("platforms" to ids.toList(), "mode" to mode)
+private fun List<FavoriteGenreEntity>.fields() = associate { it.id.toString() to it.name }
+private fun SharedPreferences.history() = runCatching {
+    Gson().fromJson(getString("records","[]"),Array<MatchRecord>::class.java).toList()
+}.getOrDefault(emptyList())
 
-    fun getWatchedMovies() = local.getWatchedMovies()
-    fun isWatched(id: Int, type: MediaType) = local.isWatched(id, type)
-    suspend fun markWatched(movie: WatchedMovieEntity) = local.markWatched(movie)
-    suspend fun updateWatchedMovieRating(movieId: Int, type: MediaType, userRating: Float) =
-        local.updateWatchedMovieRating(movieId, type, userRating)
-    suspend fun deleteWatchedMovie(movie: WatchedMovieEntity) = local.deleteWatchedMovie(movie)
+@Module
+@InstallIn(ActivityRetainedComponent::class)
+object LibraryModule {
+    @Provides @ActivityRetainedScoped
+    fun provide(@ApplicationContext context: Context, legacy: MovieDao, lifecycle: ActivityRetainedLifecycle): LibraryRepository {
+        val auth = if (FirebaseApp.getApps(context).any { it.name == FirebaseApp.DEFAULT_APP_NAME })
+            FirebaseAuth.getInstance() else null
+        val guest = Room.databaseBuilder(context, MovieDatabase::class.java,"guest_library_v2").build()
+        val repo = LibraryRepository(guest.movieDao(), context, auth, legacy)
+        lifecycle.addOnClearedListener { repo.close(); guest.close() }
+        return repo
+    }
+}
 
-    fun getMatchedMovies() = local.getMatchedMovies()
-    fun likedTitles() = local.likedTitles()
-    suspend fun insertMatchedMovie(movie: MatchedMovieEntity) = local.insertMatchedMovie(movie)
-    suspend fun clearMatches() = local.clearMatches()
+class LibraryRepository(
+    private val local: MovieDao,
+    private val context: Context? = null,
+    val auth: FirebaseAuth? = null,
+    private val legacy: MovieDao? = null
+) {
+    val sessionId = auth?.currentUser?.uid
+    val owner = auth?.currentUser?.takeUnless { it.isAnonymous }?.uid
+    val account = auth?.currentUser?.email ?: owner?.takeLast(8)
+    private val cloud = owner?.let { CloudLibrary(it).apply { listen() } }
+    val suffix = owner ?: "guest"
+    private fun prefs(key: String) = requireNotNull(context).getSharedPreferences(key,Context.MODE_PRIVATE)
+    private val guestSettings by lazy { prefs("settings_guest") }
+    private val guestHistory by lazy { prefs("match_history_guest") }
+    val status: StateFlow<String> = cloud?.status ?: MutableStateFlow("Biblioteka gościa • tylko na tym urządzeniu")
+    val discovery = cloud?.discovery ?: MutableStateFlow(if (context == null) DiscoveryPrefs() else guestSettings.selection())
+    val name = cloud?.name ?: MutableStateFlow(if (context == null) "Kinoman" else guestSettings.getString("username","Kinoman").orEmpty())
+    val records = cloud?.records ?: MutableStateFlow(if (context == null) emptyList() else guestHistory.history())
+    fun retry() { cloud?.listen() }
+    fun close() { cloud?.close() }
+    fun setName(value: String) {
+        if (cloud != null) cloud.preference(mapOf("name" to value))
+        else { guestSettings.edit().putString("username",value).apply(); name.value = value }
+    }
+    fun select(value: DiscoveryPrefs) {
+        if (cloud != null) cloud.preference(value.fields())
+        else {
+            guestSettings.edit().putStringSet("discoveryPlatforms",value.ids.map { it.toString() }.toSet())
+                .putString("discoveryMode",value.mode).apply()
+            discovery.value = value
+        }
+    }
+    fun append(record: MatchRecord) {
+        if (cloud != null) cloud.append(record)
+        else {
+            records.value = (listOf(record) + records.value).take(30)
+            guestHistory.edit().putString("records",Gson().toJson(records.value)).apply()
+        }
+    }
+    suspend fun clearHistory() {
+        if (cloud != null) cloud.clearHistory()
+        else { records.value = emptyList(); guestHistory.edit().remove("records").apply() }
+    }
 
-    fun getFavoriteGenres() = local.getFavoriteGenres()
+    fun watchlist() = cloud?.items?.map { list -> list.mapNotNull { it.saved }.sortedByDescending { it.addedAt } }
+        ?: local.watchlist()
+    fun getWatchedMovies() = cloud?.items?.map { list -> list.mapNotNull { it.watched }.sortedByDescending { it.timestamp } }
+        ?: local.getWatchedMovies()
+    fun getMatchedMovies() = cloud?.items?.map { list -> list.mapNotNull { it.decision }.sortedByDescending { it.timestamp } }
+        ?: local.getMatchedMovies()
+    fun likedTitles() = if (cloud == null) local.likedTitles() else getMatchedMovies().map { list ->
+        list.filter { it.matchType == "LIKE" || it.matchType == "SUPER_LIKE" }
+    }
+    fun libraryStats() = cloud?.items?.map { list ->
+        LibraryStats(list.count { it.watched?.type == MediaType.MOVIE },
+            list.count { it.watched?.type == MediaType.TV },
+            list.count { it.decision?.matchType in listOf("LIKE","SUPER_LIKE") })
+    } ?: local.libraryStats()
+    fun isSaved(type: MediaType,id: Int) = if (cloud == null) local.isSaved(type,id)
+        else watchlist().map { list -> list.any { it.id == id && it.type == type } }
+    fun isWatched(id: Int,type: MediaType) = if (cloud == null) local.isWatched(id,type)
+        else getWatchedMovies().map { list -> list.any { it.id == id && it.type == type } }
+    suspend fun saveForLater(item: WatchlistEntity) = cloud?.save(key(item.type,item.id),item.fields())
+        ?: local.saveForLater(item)
+    suspend fun removeSaved(type: MediaType,id: Int) = cloud?.save(key(type,id),mapOf("savedAt" to null))
+        ?: local.removeSaved(type,id)
+    suspend fun markWatched(movie: WatchedMovieEntity) =
+        cloud?.save(key(movie.type,movie.id),movie.fields() + ("savedAt" to null)) ?: local.markWatched(movie)
+    suspend fun updateWatchedMovieRating(movieId: Int,type: MediaType,userRating: Float) =
+        cloud?.save(key(type,movieId),mapOf("rating" to userRating)) ?: local.updateWatchedMovieRating(movieId,type,userRating)
+    suspend fun deleteWatchedMovie(movie: WatchedMovieEntity) =
+        cloud?.save(key(movie.type,movie.id),mapOf("watchedAt" to null,"rating" to null)) ?: local.deleteWatchedMovie(movie)
+    suspend fun insertMatchedMovie(movie: MatchedMovieEntity) =
+        cloud?.save(key(movie.type,movie.id),movie.fields()) ?: local.insertMatchedMovie(movie)
+    suspend fun clearMatches() {
+        if (cloud == null) local.clearMatches()
+        else cloud.items.value.filter { it.decision != null }.forEach {
+            cloud.save(it.key,mapOf("reaction" to null,"reactedAt" to null))
+        }
+    }
+    fun getFavoriteGenres(): Flow<List<FavoriteGenreEntity>> = cloud?.genres ?: local.getFavoriteGenres()
     suspend fun replaceFavoriteGenres(genres: List<FavoriteGenreEntity>) =
-        local.replaceFavoriteGenres(genres)
+        cloud?.preference(mapOf("genres" to genres.fields())) ?: local.replaceFavoriteGenres(genres)
+
+    internal suspend fun preview(old: Boolean): ImportData {
+        check(cloud != null)
+        val db = if (old) requireNotNull(legacy) else local
+        val settings = if (old) prefs("settings") else guestSettings
+        val archive = if (old) prefs("match_history") else guestHistory
+        val genres = db.getFavoriteGenres().first()
+        val values = mutableMapOf<String,Any?>()
+        if (genres.isNotEmpty()) values["genres"] = genres.fields()
+        if (settings.contains("discoveryPlatforms")) values.putAll(settings.selection().fields())
+        settings.getString("username",null)?.trim()?.takeIf { it.isNotBlank() }?.let { values["name"] = it.take(24) }
+        return ImportData(mergeLocal(db.getWatchedMovies().first(),db.getMatchedMovies().first(),db.watchlist().first()),
+            archive.history(),values)
+    }
+    internal suspend fun importData(data: ImportData, old: Boolean) {
+        requireNotNull(cloud).import(data)
+        prefs("imports_v2").edit().putBoolean("${suffix}_$old",true).apply()
+    }
+    fun imported(old: Boolean) = prefs("imports_v2").getBoolean("${suffix}_$old",false)
 }

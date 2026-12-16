@@ -19,7 +19,7 @@ Bez połączenia z katalogiem możesz pokazać głosowanie. Wybierz **Match → 
 | Match | Głosowanie solo, 2–8 osób na jednym telefonie albo 2–10 kont online. W zwykłej rundzie każdy ocenia od 10 do 30 tytułów. |
 | Pokoje i znajomi | Ośmioznakowe ID znajomego, sześciocyfrowy kod pokoju, zaproszenia i polecenia w aplikacji. |
 | Biblioteka | Lista do obejrzenia, oceny, polubienia oraz rekomendacje z uzasadnieniem. |
-| Profil | Profil lokalny, statystyki, jasny i ciemny motyw oraz sześć kolorów. „Moje VOD” otwiera te same ustawienia co w Odkrywaj. |
+| Profil | Stan synchronizacji, import, statystyki, jasny i ciemny motyw oraz sześć kolorów. „Moje VOD” otwiera te same ustawienia co w Odkrywaj. |
 
 W trybie jednomyślnym potrzebna jest zgoda wszystkich uczestników. Próg 70% zaokrąglamy w górę. Dla czterech osób potrzeba trzech zgód. W trybie lokalnym uczestnicy przekazują sobie telefon. W trybie online gospodarz uruchamia głosowanie po zebraniu grupy.
 
@@ -28,7 +28,7 @@ W trybie jednomyślnym potrzebna jest zgoda wszystkich uczestników. Próg 70% z
 - Kotlin, Jetpack Compose, Material 3 i Navigation Compose tworzą interfejs. Na szerokim ekranie nawigacja przenosi się na bok.
 - ViewModel udostępnia stan ekranom przez StateFlow i stan Compose. Hilt dostarcza zależności, a korutyny obsługują operacje asynchroniczne.
 - Retrofit i OkHttp pobierają dane TMDB przez Cloudflare Worker. PolishCatalog łączy polskie premiery z ofertami VOD. Klucz tytułu zawiera typ i ID, więc film oraz serial o identycznym ID pozostają osobnymi pozycjami.
-- Room przechowuje tabele watched_movies, matched_movies, watchlist i favorite_genres. SharedPreferences przechowują m.in. motyw, preferencje platform i historię wspólnych wyników. Biblioteka jest wspólna dla instalacji, również po wylogowaniu z Firebase. Odinstalowanie usuwa dane lokalne.
+- Konto e-mail lub Google korzysta z prywatnej biblioteki Cloud Firestore po wdrożeniu reguł. Gość ma odrębną bazę Room na urządzeniu. Import wcześniejszej biblioteki wymaga potwierdzenia w Profilu. Zdjęcie i motyw pozostają na urządzeniu.
 - Firebase Authentication i Cloud Firestore obsługują sesje, znajomych, wiadomości i pokoje. Dostęp do aktywnego pokoju wygasa po dwóch godzinach. Wygasanie dostępu nie usuwa automatycznie dokumentu.
 - ForYou wykorzystuje do czterech ocenionych lub polubionych tytułów. Uwzględnia oceny od 7/10, superpolubienia, powtarzające się wskazania TMDB, ulubione gatunki i wcześniejsze wyświetlenia. Pomija tytuły obejrzane i ocenione w Match. Przy braku danych korzysta z katalogu. Jest to ranking regułowy.
 
@@ -54,4 +54,4 @@ Dane i plakaty pochodzą z [TMDB](https://www.themoviedb.org/), informacje o dos
 
 ## Rozwój biblioteki
 
-[Warstwa dostępu do biblioteki i plan synchronizacji](docs/biblioteka.md) opisuje stan lokalny oraz projekt migracji do Firestore.
+[Warstwa dostępu do biblioteki i plan synchronizacji](docs/biblioteka.md) opisuje konfigurację Firestore i migrację z urządzenia.

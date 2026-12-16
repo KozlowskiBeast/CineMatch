@@ -1,7 +1,6 @@
 package com.example.myapplication.ui.viewmodel
 
-import android.content.Context
-import dagger.hilt.android.qualifiers.ApplicationContext
+import com.example.myapplication.data.repository.*
 import com.example.myapplication.data.model.WatchProvider
 import com.example.myapplication.data.api.Discovery
 import com.example.myapplication.data.api.Browse
@@ -30,18 +29,15 @@ enum class SearchCategoryMode {
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
-    @ApplicationContext context: Context,
+    private val library: LibraryRepository,
     private val catalog: PolishCatalog,
     private val tmdbApi: TmdbApi
 ) : ViewModel() {
 
-    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    private val selected = MutableStateFlow(
-        prefs.getStringSet("discoveryPlatforms", emptySet()).orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
-    )
+    private val selected = MutableStateFlow(library.discovery.value.ids)
     val platforms = selected.asStateFlow()
     private val mode = MutableStateFlow(Discovery.entries.firstOrNull {
-        it.name == prefs.getString("discoveryMode", null)
+        it.name == library.discovery.value.mode
     } ?: Discovery.POPULAR)
     val discovery = mode.asStateFlow()
     private val options = MutableStateFlow<List<WatchProvider>>(emptyList())
@@ -67,8 +63,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun personalize(ids: Set<Int>, category: Discovery) {
-        prefs.edit().putStringSet("discoveryPlatforms", ids.map { it.toString() }.toSet())
-            .putString("discoveryMode", category.name).apply()
+        library.select(DiscoveryPrefs(ids,category.name))
         selected.value = ids
         mode.value = category
         _categoryMode.value = SearchCategoryMode.POPULAR
@@ -130,6 +125,16 @@ class SearchViewModel @Inject constructor(
     val appending = _appending.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            library.discovery.collect { value ->
+                val next = Discovery.entries.firstOrNull { it.name == value.mode } ?: Discovery.POPULAR
+                if (selected.value != value.ids || mode.value != next) {
+                    selected.value = value.ids
+                    mode.value = next
+                    load()
+                }
+            }
+        }
         load()
     }
 

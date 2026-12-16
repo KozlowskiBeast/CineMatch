@@ -18,7 +18,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import javax.inject.Inject
-import javax.inject.Singleton
+import dagger.hilt.android.scopes.ActivityRetainedScoped
 
 enum class Discovery(val label: String) {
     POPULAR("Popularne"), TOP("Najlepiej oceniane"), NEW("Najnowsze")
@@ -58,7 +58,7 @@ private fun todayInPoland() = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply 
     timeZone = TimeZone.getTimeZone("Europe/Warsaw")
 }.format(Date())
 
-@Singleton
+@ActivityRetainedScoped
 class PolishCatalog @Inject constructor(
     private val api: TmdbApi,
     private val library: LibraryRepository,

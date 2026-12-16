@@ -1,10 +1,8 @@
 package com.example.myapplication.data.api
 
-import android.content.Context
 import com.example.myapplication.data.repository.LibraryRepository
 import com.example.myapplication.data.model.MediaType
 import com.example.myapplication.data.model.Movie
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -19,12 +17,8 @@ class ForYou @Inject constructor(
     private val api: TmdbApi,
     private val catalog: PolishCatalog,
     private val rotation: Rotation,
-    @ApplicationContext context: Context
 ) {
-    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-
-    fun platforms() = prefs.getStringSet("discoveryPlatforms", emptySet()).orEmpty()
-        .mapNotNull { it.toIntOrNull() }.toSet()
+    fun platforms() = library.discovery.value.ids
 
     private data class Seed(val id: Int, val type: MediaType, val weight: Int, val reason: String) {
         val key get() = "${type.path}/$id"

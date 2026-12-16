@@ -16,7 +16,7 @@ import javax.inject.Inject
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     @ApplicationContext context: Context,
-    private val library: LibraryRepository
+    val library: LibraryRepository
 ) : ViewModel() {
     val stats = library.libraryStats()
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -38,10 +38,37 @@ class SettingsViewModel @Inject constructor(
     private val _isDarkTheme = MutableStateFlow(prefs.getBoolean("isDarkTheme", false)) // Jasny domyslnie
     val isDarkTheme: StateFlow<Boolean> = _isDarkTheme.asStateFlow()
 
-    private val _username = MutableStateFlow(prefs.getString("username", "Kinoman").orEmpty())
-    val username: StateFlow<String> = _username.asStateFlow()
+    val username: StateFlow<String> = library.name
+    internal val preview = MutableStateFlow<com.example.myapplication.data.repository.ImportData?>(null)
+    val importMessage = MutableStateFlow("")
+    val importing = MutableStateFlow(false)
+    private var old = false
+    fun prepareImport(legacy: Boolean) = importAction {
+        old = legacy
+        val data = library.preview(old)
+        if (data.films.isEmpty() && data.records.isEmpty() && data.preferences.isEmpty())
+            importMessage.value = "Brak danych do przeniesienia."
+        else preview.value = data
+    }
+    fun confirmImport() = importAction {
+        val data = requireNotNull(preview.value)
+        preview.value = null
+        library.importData(data,old)
+        importMessage.value = "Import potwierdzony przez serwer."
+    }
+    private fun importAction(block: suspend () -> Unit) {
+        if (importing.value) return
+        importing.value = true
+        importMessage.value = ""
+        viewModelScope.launch {
+            try { block() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { importMessage.value = "Nie ukończono importu. Sprawdź połączenie i ponów próbę." }
+            finally { importing.value = false }
+        }
+    }
 
-    private val _avatarUri = MutableStateFlow(prefs.getString("avatarUri", null))
+    private val _avatarUri = MutableStateFlow(prefs.getString("avatarUri_${library.suffix}", null))
     val avatarUri: StateFlow<String?> = _avatarUri.asStateFlow()
 
     fun setDarkTheme(enabled: Boolean) {
@@ -50,11 +77,10 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setUsername(name: String) {
-        prefs.edit().putString("username", name).apply()
-        _username.value = name
+        library.setName(name)
     }
     fun setAvatarUri(uri: String?) {
-        prefs.edit().putString("avatarUri", uri).apply()
+        prefs.edit().putString("avatarUri_${library.suffix}", uri).apply()
         _avatarUri.value = uri
     }
 }

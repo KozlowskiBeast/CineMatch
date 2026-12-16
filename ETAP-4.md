@@ -18,5 +18,5 @@ Aby zaprosić znajomego, wymieńcie się ośmioznakowym ID, zaakceptujcie zapros
 - `groupRooms` przechowuje skład, talię, próg, numer rundy i głosy. `rooms` to starszy format dla dwóch osób.
 - `profiles`, `friendCodes`, `links`, `presence` i podkolekcja `inbox` obsługują kontakty i zaproszenia.
 - Głosy są ukrywane przez interfejs. Członkowie pokoju mają techniczny dostęp do dokumentu z głosami. Nie używaj tej funkcji do poufnego głosowania.
-- Biblioteka lokalna nie jest synchronizowana z kontem Firebase. Nie zakładaj, że zmiana konta ukryje bibliotekę na współdzielonym urządzeniu.
+- Przed instalacją wersji z synchronizacją porównaj i wdróż reguły Firestore dla users/{uid}. Szczegóły w [opisie biblioteki](docs/biblioteka.md).
 - Przed szerszym udostępnieniem przejrzyj [raport](docs/audyt-firebase.json). Testy emulatora dotyczą lokalnego pliku reguł, nie dowodzą zgodności konfiguracji wdrożonej w chmurze.

@@ -22,33 +22,29 @@ enum class Page { HOME, HISTORY, SOLO, SETUP, LOGIN, ACCOUNT, JOIN, PASS, PLAY }
 
 @HiltViewModel
 class TogetherViewModel @Inject constructor(
+    private val library: com.example.myapplication.data.repository.LibraryRepository,
     private val api: com.example.myapplication.data.api.TmdbApi,
     private val catalog: PolishCatalog,
     @ApplicationContext context: Context
 ) : ViewModel() {
-    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     suspend fun genres(type: com.example.myapplication.data.model.MediaType) = api.getGenres(type.path).genres
 
-    fun savedPlatforms() = prefs.getStringSet("discoveryPlatforms", emptySet()).orEmpty()
-        .mapNotNull { it.toIntOrNull() }.toSet()
+    fun savedPlatforms() = library.discovery.value.ids
 
     private val gson = Gson()
-    private val archive = context.getSharedPreferences("match_history", Context.MODE_PRIVATE)
-    var records by mutableStateOf(runCatching {
-        gson.fromJson(archive.getString("records", "[]"), Array<MatchRecord>::class.java).toList()
-    }.getOrDefault(emptyList()))
+    private val archive = context.getSharedPreferences("match_history_${library.suffix}", Context.MODE_PRIVATE)
+    var records by mutableStateOf(library.records.value)
         private set
+    init { viewModelScope.launch { library.records.collect { records = it } } }
 
     private fun saveResult(key: String, players: Int, majority: Boolean, picks: List<Pick>, participants: List<String>? = null) {
         if (picks.isEmpty() || records.any { it.key == key }) return
         val record = MatchRecord(key, System.currentTimeMillis(), players, majority, picks, participants)
-        records = (listOf(record) + records).take(30)
-        archive.edit().putString("records", gson.toJson(records)).apply()
+        library.append(record)
     }
 
     fun clearHistory() {
-        records = emptyList()
-        archive.edit().remove("records").apply()
+        viewModelScope.launch { library.clearHistory() }
     }
 
     private val cloud = if (FirebaseApp.getApps(context).any { it.name == FirebaseApp.DEFAULT_APP_NAME }) Online() else null
@@ -76,7 +72,7 @@ class TogetherViewModel @Inject constructor(
         private set
     var error by mutableStateOf<String?>(null)
         private set
-    val nickname get() = if (online) social.alias.ifBlank { "Gość" } else prefs.getString("username", "Kinoman").orEmpty()
+    val nickname get() = if (online) social.alias.ifBlank { "Gość" } else library.name.value
     private var roomListener: ListenerRegistration? = null
     val social = Social()
     val friends get() = links.filter { it.accepted }.map { it.other(uid.orEmpty()) }
