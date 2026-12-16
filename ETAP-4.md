@@ -4,7 +4,7 @@
 
 1. W Firebase dodaj aplikację Android z identyfikatorem `com.example.myapplication`. Dla Google dodaj SHA-1 certyfikatu, którym podpisujesz aplikację. Dla wariantu debug odczytaj go przez `.\gradlew.bat :app:signingReport`.
 2. W Authentication włącz logowanie anonimowe, e-mail z hasłem oraz Google. Pobierz aktualny plik konfiguracji Android i umieść go w `app/google-services.json`. Nie dodawaj go do Git.
-3. Utwórz Firestore Standard z domyślną bazą w trybie produkcyjnym. W zakładce Rules sprawdź i opublikuj [reguły projektu](firestore.rules) na swojej bazie. Nie zastępuj istniejących reguł innej aplikacji bez ich porównania.
+3. Przed zmianą reguł sprawdź [plan wdrożenia etapu 3](docs/prywatnosc.md). Wersja serwerowa wymaga osobnego Workera i indeksów.
 4. Zsynchronizuj Gradle i zbuduj APK od nowa. Plik konfiguracyjny musi istnieć w czasie konfiguracji projektu. Bez niego aplikacja udostępnia tryby lokalne.
 
 ## Wspólny seans
@@ -15,8 +15,8 @@ Aby zaprosić znajomego, wymieńcie się ośmioznakowym ID, zaakceptujcie zapros
 
 ## Dane i ograniczenia
 
-- `groupRooms` przechowuje skład, talię, próg, numer rundy i głosy. `rooms` to starszy format dla dwóch osób.
+- `privateRooms` zawiera skład, talię, postęp i wspólny wynik. Głosy przetwarza Worker.
 - `profiles`, `friendCodes`, `links`, `presence` i podkolekcja `inbox` obsługują kontakty i zaproszenia.
-- Głosy są ukrywane przez interfejs. Członkowie pokoju mają techniczny dostęp do dokumentu z głosami. Nie używaj tej funkcji do poufnego głosowania.
+- Wynik może pozwolić na odgadnięcie decyzji, zwłaszcza dla dwóch uczestników. Nie używaj tej funkcji do poufnych głosowań.
 - Przed instalacją wersji z synchronizacją porównaj i wdróż reguły Firestore dla users/{uid}. Szczegóły w [opisie biblioteki](docs/biblioteka.md).
 - Przed szerszym udostępnieniem przejrzyj [raport](docs/audyt-firebase.json). Testy emulatora dotyczą lokalnego pliku reguł, nie dowodzą zgodności konfiguracji wdrożonej w chmurze.
