@@ -3,7 +3,7 @@ package com.example.myapplication.ui.viewmodel
 import android.content.Context
 import com.example.myapplication.ui.theme.CinePalette
 import androidx.lifecycle.viewModelScope
-import com.example.myapplication.data.local.dao.MovieDao
+import com.example.myapplication.data.repository.LibraryRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.launch
 import androidx.lifecycle.ViewModel
@@ -16,13 +16,13 @@ import javax.inject.Inject
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     @ApplicationContext context: Context,
-    private val dao: MovieDao
+    private val library: LibraryRepository
 ) : ViewModel() {
-    val stats = dao.libraryStats()
+    val stats = library.libraryStats()
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     fun clearMatches() {
-        viewModelScope.launch { dao.clearMatches() }
+        viewModelScope.launch { library.clearMatches() }
     }
 
     private val _palette = MutableStateFlow(

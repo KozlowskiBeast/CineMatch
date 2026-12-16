@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import com.example.myapplication.data.local.entity.WatchlistEntity
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.data.api.TmdbApi
-import com.example.myapplication.data.local.dao.MovieDao
+import com.example.myapplication.data.repository.LibraryRepository
 import com.example.myapplication.data.local.entity.WatchedMovieEntity
 import com.example.myapplication.data.model.MovieDetails
 import com.example.myapplication.data.model.WatchProvider
@@ -20,7 +20,7 @@ import javax.inject.Inject
 class MovieDetailViewModel @Inject constructor(
     private val tmdbApi: TmdbApi,
     private val catalog: com.example.myapplication.data.api.PolishCatalog,
-    private val movieDao: MovieDao
+    private val library: LibraryRepository
 ) : ViewModel() {
 
     private val _movieDetails = MutableStateFlow<MovieDetails?>(null)
@@ -35,7 +35,7 @@ class MovieDetailViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    fun isWatched(id: Int, type: MediaType) = movieDao.isWatched(id, type)
+    fun isWatched(id: Int, type: MediaType) = library.isWatched(id, type)
 
     private val _inCinema = MutableStateFlow(false)
     val inCinema = _inCinema.asStateFlow()
@@ -79,23 +79,23 @@ class MovieDetailViewModel @Inject constructor(
         }
     }
 
-    fun isSaved(type: MediaType, id: Int) = movieDao.isSaved(type, id)
+    fun isSaved(type: MediaType, id: Int) = library.isSaved(type, id)
 
     fun setSaved(details: MovieDetails, type: MediaType, saved: Boolean) {
         viewModelScope.launch {
             if (saved) {
-                movieDao.saveForLater(
+                library.saveForLater(
                     WatchlistEntity(type, details.id, details.title, details.posterPath, details.releaseDate?.take(4))
                 )
             } else {
-                movieDao.removeSaved(type, details.id)
+                library.removeSaved(type, details.id)
             }
         }
     }
 
     fun markAsWatched(movieDetails: MovieDetails, type: MediaType) {
         viewModelScope.launch {
-            movieDao.markWatched(
+            library.markWatched(
                 WatchedMovieEntity(
                     id = movieDetails.id,
                     type = type,
