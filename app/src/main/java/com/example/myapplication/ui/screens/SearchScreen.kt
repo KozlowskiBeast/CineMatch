@@ -191,13 +191,13 @@ fun SearchScreen(
                         modifier = Modifier.align(Alignment.Center)
                     )
                 } else if (error != null && movies.isEmpty()) {
-                    Button(onClick = viewModel::refresh, modifier = Modifier.align(Alignment.Center)) {
+                    Button(onClick = viewModel::retry, modifier = Modifier.align(Alignment.Center)) {
                         Text("$error Spróbuj ponownie")
                     }
                 } else if (movies.isEmpty()) {
                     Button(
                         enabled = !appending && !isRefreshing,
-                        onClick = { if (hasMore) viewModel.loadMore() else viewModel.refresh() },
+                        onClick = { if (error != null) viewModel.retry() else if (hasMore) viewModel.loadMore() else viewModel.refresh() },
                         modifier = Modifier.align(Alignment.Center)
                     ) {
                         Text(if (hasMore) "Sprawdź kolejne wyniki" else "Brak wyników w Polsce. Odśwież")
@@ -221,7 +221,7 @@ fun SearchScreen(
                             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                                 TextButton(
                                     enabled = !appending && !isRefreshing,
-                                    onClick = { if (hasMore) viewModel.loadMore() else viewModel.refresh() }
+                                    onClick = { if (error != null) viewModel.retry() else if (hasMore) viewModel.loadMore() else viewModel.refresh() }
                                 ) {
                                     Text(error?.let { "$it Spróbuj ponownie" }
                                         ?: if (appending) "Ładowanie…" else "Pokaż więcej")
@@ -269,9 +269,22 @@ fun SearchScreen(
                 if (searchQuery.isNotBlank()) {
                     Text("Zastosowanie filtrów zastąpi wyszukiwanie po tytule.")
                 }
-                // 1. GATUNKI - WIELOKROTNY WYBÓR
+                val filterType by viewModel.filterType.collectAsState()
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(null to "Wszystko", MediaType.MOVIE to "Filmy", MediaType.TV to "Seriale").forEach { (type, label) ->
+                        FilterChip(
+                            selected = filterType == type,
+                            onClick = { viewModel.selectFilterType(type) },
+                            label = { Text(label) }
+                        )
+                    }
+                }
                 Text(
-                    text = if (mediaType == null) "Wybierz Filmy lub Seriale, aby filtrować według gatunku." else "Gatunki",
+                    text = when {
+                        filterType == null -> "Wybierz Filmy lub Seriale powyżej, aby zobaczyć gatunki."
+                        genres.isEmpty() && genreError == null -> "Ładowanie gatunków…"
+                        else -> "Gatunki"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )

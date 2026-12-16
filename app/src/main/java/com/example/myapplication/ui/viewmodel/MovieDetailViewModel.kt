@@ -43,13 +43,26 @@ class MovieDetailViewModel @Inject constructor(
     private val _providerError = MutableStateFlow<String?>(null)
     val providerError = _providerError.asStateFlow()
 
+    private var lookup: kotlinx.coroutines.Job? = null
+    private var activeKey: Pair<Int, MediaType>? = null
+
     fun loadMovieDetails(movieId: Int, type: MediaType) {
-        viewModelScope.launch {
+        val key = movieId to type
+        if (key == activeKey && (lookup?.isActive == true ||
+                (_movieDetails.value != null && _providerError.value == null))) return
+        lookup?.cancel()
+        if (key != activeKey) {
+            _movieDetails.value = null
+            _watchProviders.value = emptyList()
+            _inCinema.value = false
+        }
+        activeKey = key
+        lookup = viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
             try {
                 // Pobieranie szczegółów filmu
-                val details = tmdbApi.getMovieDetails(movieId, type.path)
+                val details = _movieDetails.value ?: tmdbApi.getMovieDetails(movieId, type.path)
                 _movieDetails.value = details
 
                 // Pobieranie platform streamingowych (Watch Providers) dla Polski (PL)
@@ -61,7 +74,7 @@ class MovieDetailViewModel @Inject constructor(
                 if (_movieDetails.value?.id == movieId) _providerError.value = e.movieError()
                 else _error.value = e.movieError()
             } finally {
-                _isLoading.value = false
+                if (activeKey == key) _isLoading.value = false
             }
         }
     }

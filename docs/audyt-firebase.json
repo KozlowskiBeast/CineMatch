@@ -1,0 +1,30 @@
+{
+  "score": 3,
+  "summary": "Przegląd lokalnych reguł Firestore. Emulator potwierdził uprawnienia do profilu, wysyłania poleceń, dołączania, oddawania głosów i ponawiania rund. Wdrożenie produkcyjne nie było weryfikowane.",
+  "findings": [
+    {
+      "check": "Prywatność głosowania",
+      "severity": "moderate",
+      "issue": "Uczestnik ma dostęp do całego dokumentu pokoju, który zawiera głosy pozostałych osób. Interfejs ukrywa je do końca rundy.",
+      "recommendation": "Przed publicznym wdrożeniem przechowywać głosy osobno i obliczać wspólny wynik po stronie serwera."
+    },
+    {
+      "check": "Integralność talii",
+      "severity": "moderate",
+      "issue": "Reguły ograniczają rozmiar tekstu JSON i liczbę kart. Spójność zawartości sprawdza klient.",
+      "recommendation": "Przenieść tworzenie talii do zaufanej usługi lub użyć struktury z walidacją kart."
+    },
+    {
+      "check": "Retencja",
+      "severity": "minor",
+      "issue": "Upływ dwóch godzin zamyka dostęp do pokoju, ale sam nie usuwa dokumentu.",
+      "recommendation": "Zaplanować usuwanie porzuconych pokojów i starych powiadomień."
+    },
+    {
+      "check": "Limity",
+      "severity": "minor",
+      "issue": "Limity odczytów skrzynki i kontaktów nie ograniczają liczby tworzonych zaproszeń.",
+      "recommendation": "Przed zwiększeniem skali monitorować użycie i wprowadzić limity po stronie usługi."
+    }
+  ]
+}

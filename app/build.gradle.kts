@@ -1,5 +1,3 @@
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -13,12 +11,6 @@ if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
 
-val localConfig = Properties().apply {
-    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
-}
-val tmdbKey = providers.environmentVariable("TMDB_API_KEY")
-    .orElse(localConfig.getProperty("TMDB_API_KEY", ""))
-
 android {
     namespace = "com.example.myapplication"
     compileSdk = 35
@@ -27,7 +19,7 @@ android {
         applicationId = "com.example.myapplication"
         minSdk = 24
         targetSdk = 35
-        buildConfigField("String", "TMDB_API_KEY", "\"${tmdbKey.get()}\"")
+        buildConfigField("String", "CATALOG_URL", "\"https://cinematch-catalog-985c3.cinematch-985c3.workers.dev/\"")
         versionCode = 1
         versionName = "1.0"
 
@@ -82,7 +74,6 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.gson)
     implementation(libs.okhttp)
-    implementation(libs.okhttp.logging)
 
     // Room
     implementation(libs.androidx.room.runtime)
@@ -96,9 +87,6 @@ dependencies {
 
     // Coil
     implementation(libs.coil.compose)
-
-    // Lottie
-    implementation(libs.lottie.compose)
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

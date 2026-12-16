@@ -1,24 +1,22 @@
-# CineMatch — wspólna runda
+# CineMatch — konfiguracja gry online
 
-## Prezentacja bez konta
+## Uruchomienie na własnym projekcie
 
-1. W zakładce Match wybierz „Utwórz pokój lokalny”.
-2. Podaj pseudonim i wspólnie wybierzcie filmy, seriale lub oba typy. Zestaw TMDB pobiera do 8 tytułów z minimalną oceną. Przełącznik demonstracyjny daje 5 ustalonych tytułów bez sieci. Szczegóły tytułu wymagają internetu.
-3. Na tym samym telefonie druga osoba podaje inny pseudonim oraz sześciocyfrowy kod wyświetlony na ekranie. Lokalnie kod służy wyłącznie prezentacji.
-4. Najpierw głosuje gospodarz, potem druga osoba. Po obu turach aplikacja pokazuje wspólne tytuły. Aby zapisać wybrany tytuł, otwórz jego szczegóły i wybierz „+ Do obejrzenia”.
-5. Dotychczasowe karty z gestami znajdują się pod „Odkrywaj solo”. Runda nie modyfikuje polubień ani ocen. Stan rundy pozostaje w ViewModelu do zamknięcia pokoju lub usunięcia procesu.
+1. W Firebase dodaj aplikację Android z identyfikatorem `com.example.myapplication`. Dla Google dodaj SHA-1 certyfikatu, którym podpisujesz aplikację. Dla wariantu debug odczytaj go przez `.\gradlew.bat :app:signingReport`.
+2. W Authentication włącz logowanie anonimowe, e-mail z hasłem oraz Google. Pobierz aktualny plik konfiguracji Android i umieść go w `app/google-services.json`. Nie dodawaj go do Git.
+3. Utwórz Firestore Standard z domyślną bazą w trybie produkcyjnym. W zakładce Rules sprawdź i opublikuj [reguły projektu](firestore.rules) na swojej bazie. Nie zastępuj istniejących reguł innej aplikacji bez ich porównania.
+4. Zsynchronizuj Gradle i zbuduj APK od nowa. Plik konfiguracyjny musi istnieć w czasie konfiguracji projektu. Bez niego aplikacja udostępnia tryby lokalne.
 
-## Przygotowanie etapu 4B
+## Wspólny seans
 
-Kod online jest nieaktywny bez konfiguracji. Nie utworzono projektu chmurowego ani nie opublikowano reguł.
+Każdy uczestnik potrzebuje innego konta lub odrębnej sesji gościa. Na pierwszym urządzeniu wejdź w **Match → Pokoje i znajomi → Utwórz pokój online**. Wybierz liczbę kart, próg i filtry. Na drugim urządzeniu użyj **Dołącz z kodem** i wpisz sześć cyfr. Gospodarz uruchamia głosowanie, gdy wszyscy dołączą. Po zakończeniu może rozpocząć następną rundę w tym samym pokoju.
 
-- W Firebase Console utwórz projekt CineMatch i zarejestruj Androida z identyfikatorem `com.example.myapplication`. Dodaj SHA-1 certyfikatu debug dla logowania Google.
-- W Authentication włącz logowanie anonimowe, e-mail z hasłem oraz Google. Pobierz aktualny plik `google-services.json` do katalogu `app/`. Zsynchronizuj Gradle i przebuduj aplikację. Przycisk Google wymaga wygenerowanego zasobu `default_web_client_id`.
-- Prototyp zakłada domyślną bazę Firestore Standard w trybie produkcyjnym. Zweryfikuj `firestore.rules` na emulatorze Firebase przed publikacją. Do pracy z Firebase CLI na Windows potrzebny będzie Node.js LTS z npx.
-- Test na dwóch urządzeniach wykonaj na różnych kontach. Wymień ID, prześlij i zaakceptuj zaproszenie. Utwórz pokój online, podaj drugiej osobie kod poza aplikacją i porównaj wyniki po obu turach. Znajomość nie jest wymagana do dołączenia. Pseudonimy w pokoju są odrębne od profilu lokalnego. Biblioteka nie jest synchronizowana i pozostaje wspólna dla urządzenia.
+Aby zaprosić znajomego, wymieńcie się ośmioznakowym ID, zaakceptujcie zaproszenie i skorzystajcie z przycisku w poczekalni. Polecenia tytułów są dostępne z ekranu szczegółów. Odbiorca otwiera skrzynkę w aplikacji. Status online oznacza aktywność w ciągu ostatnich dwóch minut.
 
-## Ograniczenia prototypu online
+## Dane i ograniczenia
 
-Dokumenty `links` zawierają pary UID i stan akceptacji. Zaproszenie na wpisane ID nie potwierdza istnienia konta. Dokumenty `rooms` zawierają pseudonimy, UID, zestaw tytułów i głosy. Reguły wykluczają listowanie pokojów. Dołączenie odbywa się przez aktualizację wolnego miejsca kodem. Pierwsze uwierzytelnione konto znające kod może zająć miejsce. Interfejs ukrywa głosy, ale obie osoby mają techniczny dostęp do dokumentu. Nie wpisuj danych osobowych.
-
-Po 2 godzinach reguły blokują odczyt i zmianę pokoju. Nie usuwają automatycznie danych. Przed szerszym udostępnieniem trzeba ograniczyć próby dołączania po stronie serwera, rozdzielić prywatne głosy, zaplanować usuwanie porzuconych pokojów i sprawdzić reguły na niedozwolonych operacjach. Zakończenie pokoju przez jednego uczestnika zamyka go dla obu.
+- `groupRooms` przechowuje skład, talię, próg, numer rundy i głosy. `rooms` to starszy format dla dwóch osób.
+- `profiles`, `friendCodes`, `links`, `presence` i podkolekcja `inbox` obsługują kontakty i zaproszenia.
+- Głosy są ukrywane przez interfejs. Członkowie pokoju mają techniczny dostęp do dokumentu z głosami. Nie używaj tej funkcji do poufnego głosowania.
+- Biblioteka lokalna nie jest synchronizowana z kontem Firebase. Nie zakładaj, że zmiana konta ukryje bibliotekę na współdzielonym urządzeniu.
+- Przed szerszym udostępnieniem przejrzyj [raport](docs/audyt-firebase.json). Testy emulatora dotyczą lokalnego pliku reguł, nie dowodzą zgodności konfiguracji wdrożonej w chmurze.

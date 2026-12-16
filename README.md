@@ -1,21 +1,53 @@
-# CineMatch
+# CineMatch 🍿
 
-Aplikacja na Androida do wyszukiwania filmów i seriali, oceniania obejrzanych tytułów i przeglądania rekomendacji. Decyzje Match są obecnie lokalne.
+Aplikacja na Androida do wybierania filmów i seriali dostępnych w Polsce. Każda osoba w pokoju ocenia ten sam zestaw tytułów, a po głosowaniu grupa dostaje listę wspólnych wyborów.
 
-## Uruchomienie
+## Pierwsze uruchomienie
 
-1. Otwórz projekt w Android Studio z zainstalowanym Android SDK 35.
-2. Dodaj linię `TMDB_API_KEY=twoj_klucz_v3` do pliku `local.properties` w katalogu głównym. Zachowaj istniejący wpis `sdk.dir`. Możesz też ustawić zmienną środowiskową `TMDB_API_KEY`, która ma pierwszeństwo.
-3. Zsynchronizuj Gradle i uruchom moduł app na Androidzie 7.0 lub nowszym.
+1. Otwórz katalog główny w Android Studio. Zainstaluj Android SDK 35. Użyj dołączonego Gradle Wrappera. Projekt kompiluje kod do JVM 17, a wersja JVM demona Gradle jest określona w `gradle/gradle-daemon-jvm.properties`.
+2. Aplikacja używa adresu `CATALOG_URL` z `app/build.gradle.kts`. Kompilacja nie wymaga klucza TMDB.
+3. Do gry online skonfiguruj Firebase zgodnie z [instrukcją](ETAP-4.md). Bez pliku konfiguracyjnego Firebase pozostają dostępne funkcje lokalne.
+4. Zsynchronizuj Gradle i uruchom moduł **app** na Androidzie 7.0 (API 24) lub nowszym.
 
-Bez klucza aplikacja się zbuduje, ale nie pobierze danych TMDB. Nie dodawaj pliku local.properties do repozytorium. Klucz trafia do wynikowego APK.
+Bez połączenia z katalogiem możesz pokazać głosowanie. Wybierz **Match → Utwórz pokój lokalny → Zestaw demonstracyjny offline**. Demo korzysta z pięciu zapisanych tytułów. Szczegóły filmu i bieżący katalog wymagają internetu.
 
-## Weryfikacja
+## Co można zrobić
 
-W PowerShell uruchom `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest` z ustawionym JAVA_HOME.
+| Ekran | Funkcje |
+| --- | --- |
+| Odkrywaj | Wyszukiwanie, premiery, filtry gatunków, lat i ocen, wybór polskich platform VOD. Przeciągnij listę w dół lub ponownie wybierz zakładkę, żeby ją odświeżyć. |
+| Match | Głosowanie solo, 2–8 osób na jednym telefonie albo 2–10 kont online. W zwykłej rundzie każdy ocenia od 10 do 30 tytułów. |
+| Pokoje i znajomi | Ośmioznakowe ID znajomego, sześciocyfrowy kod pokoju, zaproszenia i polecenia w aplikacji. |
+| Biblioteka | Lista do obejrzenia, oceny, polubienia oraz rekomendacje z uzasadnieniem. |
+| Profil | Profil lokalny, statystyki, jasny i ciemny motyw oraz sześć kolorów. „Moje VOD” otwiera te same ustawienia co w Odkrywaj. |
 
-Na urządzeniu sprawdź zachowanie motywu po ponownym uruchomieniu, ponowienie zapytania po powrocie sieci, ładowanie kolejnej strony oraz zachowanie ocen po wyczyszczeniu decyzji Match.
+W trybie jednomyślnym potrzebna jest zgoda wszystkich uczestników. Próg 70% zaokrąglamy w górę. Dla czterech osób potrzeba trzech zgód. W trybie lokalnym uczestnicy przekazują sobie telefon. W trybie online gospodarz uruchamia głosowanie po zebraniu grupy.
 
-## Filmy i seriale
+## Architektura i dane
 
-Wybierz Wszystko, Filmy lub Seriale. W trybie mieszanym wyniki obu katalogów wyświetlają się naprzemiennie. Wybierz jeden typ, aby zawęzić wyniki według gatunku. W historii ocena serialu dotyczy całej produkcji. Migracja Room 3 → 4 przypisuje dotychczasowe wpisy do filmów.
+- Kotlin, Jetpack Compose, Material 3 i Navigation Compose tworzą interfejs. Na szerokim ekranie nawigacja przenosi się na bok.
+- ViewModel udostępnia stan ekranom przez StateFlow i stan Compose. Hilt dostarcza zależności, a korutyny obsługują operacje asynchroniczne.
+- Retrofit i OkHttp pobierają dane TMDB przez Cloudflare Worker. PolishCatalog łączy polskie premiery z ofertami VOD. Klucz tytułu zawiera typ i ID, więc film oraz serial o identycznym ID pozostają osobnymi pozycjami.
+- Room przechowuje tabele watched_movies, matched_movies, watchlist i favorite_genres. SharedPreferences przechowują m.in. motyw, preferencje platform i historię wspólnych wyników. Biblioteka jest wspólna dla instalacji, również po wylogowaniu z Firebase. Odinstalowanie usuwa dane lokalne.
+- Firebase Authentication i Cloud Firestore obsługują sesje, znajomych, wiadomości i pokoje. Dostęp do aktywnego pokoju wygasa po dwóch godzinach. Wygasanie dostępu nie usuwa automatycznie dokumentu.
+- ForYou wykorzystuje do czterech ocenionych lub polubionych tytułów. Uwzględnia oceny od 7/10, superpolubienia, powtarzające się wskazania TMDB, ulubione gatunki i wcześniejsze wyświetlenia. Pomija tytuły obejrzane i ocenione w Match. Przy braku danych korzysta z katalogu. Jest to ranking regułowy.
+
+## Budowanie i testy
+
+W PowerShell w katalogu projektu uruchom
+
+```powershell
+.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest
+```
+
+Dla emulatora testowego użyj `.\gradlew.bat :app:connectedDebugAndroidTest`. Wyniki testów JVM trafiają do `app/build/reports/tests/testDebugUnitTest/index.html`. Plik instalacyjny debug znajduje się w `app/build/outputs/apk/debug/app-debug.apk`. Można go zainstalować przez `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Aktualizacja wymaga zgodnego podpisu.
+
+## Przed udostępnieniem
+
+Nie dodawaj do Git lokalnych ustawień, kluczy podpisu, konfiguracji Firebase ani APK. Klucz TMDB v3 zapisuj jako sekret `TMDB_API_KEY` w Cloudflare Workers. Aby uruchomić własny katalog, w folderze `worker` wykonaj `npm ci`, `npm test`, `npx wrangler login`, `npx wrangler deploy` oraz `npx wrangler secret put TMDB_API_KEY`. Wklej klucz w interaktywnym polu. Ustaw adres HTTPS serwera zakończony ukośnikiem w `CATALOG_URL`. Katalog jest publiczny i ogranicza liczbę żądań na adres IP. [Raport Firebase](docs/audyt-firebase.json) opisuje ograniczenia prototypu.
+
+## Źródła
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+Dane i plakaty pochodzą z [TMDB](https://www.themoviedb.org/), informacje o dostępności VOD z [JustWatch](https://www.justwatch.com/pl) za pośrednictwem TMDB. Oferta może wymagać dopłaty. Dostępność w Polsce nie gwarantuje polskiej ścieżki dźwiękowej ani napisów.

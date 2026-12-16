@@ -76,7 +76,7 @@ class TogetherViewModel @Inject constructor(
         private set
     var error by mutableStateOf<String?>(null)
         private set
-    val nickname get() = if (online) social.alias.ifBlank { "Gość" } else prefs.getString("username", "Kacper").orEmpty()
+    val nickname get() = if (online) social.alias.ifBlank { "Gość" } else prefs.getString("username", "Kinoman").orEmpty()
     private var roomListener: ListenerRegistration? = null
     val social = Social()
     val friends get() = links.filter { it.accepted }.map { it.other(uid.orEmpty()) }
