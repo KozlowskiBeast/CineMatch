@@ -119,17 +119,36 @@ internal class CloudLibrary(
     private fun fields(record: MatchRecord) = mapOf("time" to record.time, "record" to gson.toJson(record))
     fun append(record: MatchRecord) = write(ref(record),fields(record))
 
-    suspend fun clearHistory() {
+    suspend fun clearHistory(): Boolean {
         // Fetch every page so older records cannot reappear after clearing the visible 30.
         try {
             while (active()) {
                 val docs = history.limit(200).get(Source.SERVER).await().documents
-                if (docs.isEmpty() || !active()) break
+                if (!active()) return false
+                if (docs.isEmpty()) break
                 db.runBatch { batch -> docs.forEach { batch.delete(it.reference) } }.await()
                 if (docs.size < 200) break
             }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { error(e, LibraryStatus.WRITE); return false }
+        return active()
+    }
+
+    suspend fun clearReactions(): Boolean {
+        val reactions = films.whereIn("reaction", listOf("LIKE", "SUPER_LIKE", "REJECT")).limit(200)
+        try {
+            while (active()) {
+                val docs = reactions.get(Source.SERVER).await().documents
+                if (!active()) return false
+                if (docs.isEmpty()) return true
+                db.runBatch { batch ->
+                    docs.forEach { batch.update(it.reference, "reaction", null, "reactedAt", null) }
+                }.await()
+                if (docs.size < 200) return true
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { error(e, LibraryStatus.WRITE) }
+        return false
     }
 
     suspend fun import(source: ImportData) {

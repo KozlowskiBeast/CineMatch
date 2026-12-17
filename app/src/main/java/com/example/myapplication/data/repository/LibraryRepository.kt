@@ -84,9 +84,10 @@ class LibraryRepository(
             guestHistory.edit().putString("records",Gson().toJson(records.value)).apply()
         }
     }
-    suspend fun clearHistory() {
-        if (cloud != null) cloud.clearHistory()
+    suspend fun clearHistory(): Boolean {
+        if (cloud != null) return cloud.clearHistory()
         else { records.value = emptyList(); guestHistory.edit().remove("records").apply() }
+        return true
     }
 
     fun watchlist() = cloud?.items?.map { list -> list.mapNotNull { it.saved }.sortedByDescending { it.addedAt } }
@@ -119,11 +120,10 @@ class LibraryRepository(
         cloud?.save(key(movie.type,movie.id),mapOf("watchedAt" to null,"rating" to null)) ?: local.deleteWatchedMovie(movie)
     suspend fun insertMatchedMovie(movie: MatchedMovieEntity) =
         cloud?.save(key(movie.type,movie.id),movie.fields()) ?: local.insertMatchedMovie(movie)
-    suspend fun clearMatches() {
-        if (cloud == null) local.clearMatches()
-        else cloud.items.value.filter { it.decision != null }.forEach {
-            cloud.save(it.key,mapOf("reaction" to null,"reactedAt" to null))
-        }
+    suspend fun clearMatches(): Boolean {
+        if (cloud != null) return cloud.clearReactions()
+        local.clearMatches()
+        return true
     }
     fun getFavoriteGenres(): Flow<List<FavoriteGenreEntity>> = cloud?.genres ?: local.getFavoriteGenres()
     suspend fun replaceFavoriteGenres(genres: List<FavoriteGenreEntity>) =

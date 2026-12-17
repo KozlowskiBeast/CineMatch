@@ -1,5 +1,6 @@
 package com.example.myapplication.together
 
+import androidx.compose.runtime.collectAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -326,16 +327,22 @@ private fun MatchHistory(vm: TogetherViewModel, open: (Int, MediaType) -> Unit) 
             (friend == null || friend in record.participants.orEmpty())
     }
     if (friend != null) Text("Z osobą: ${vm.social.label(friend)}")
+    val clearing = vm.clearing.collectAsState().value
+    if (friend == null) {
+        if (clearing) Text("Usuwanie historii…")
+        vm.clearResult.collectAsState().value?.let { Text(it) }
+    }
     if (records.isEmpty()) {
         Text("Tutaj znajdziesz wspólne wybory z rund lokalnych i online.")
         return
     }
     var clear by remember { mutableStateOf(false) }
-    Text("Ostatnie 30 rund z dopasowaniem na tym telefonie.")
-    if (friend == null) TextButton({ clear = true }) { Text("Wyczyść historię") }
+    Text("Widzisz do 30 ostatnich rund z dopasowaniem.")
+    if (friend == null) TextButton({ clear = true }, enabled = !clearing) { Text("Wyczyść historię") }
     if (clear) AlertDialog(
         onDismissRequest = { clear = false },
-        title = { Text("Usunąć historię dopasowań z telefonu?") },
+        title = { Text("Usunąć całą historię dopasowań?") },
+        text = { Text(if (vm.cloudHistory) "Usuniesz z konta wszystkie rundy, także starsze niż 30 widocznych. Zmiana obejmie wszystkie urządzenia." else "Usuniesz wszystkie rundy gościa na tym urządzeniu.") },
         confirmButton = { TextButton({ vm.clearHistory(); clear = false }) { Text("Usuń") } },
         dismissButton = { TextButton({ clear = false }) { Text("Anuluj") } }
     )
