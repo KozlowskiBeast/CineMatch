@@ -372,11 +372,11 @@ private fun LibraryAccount(vm: SettingsViewModel) {
     val message by vm.importMessage.collectAsState()
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         library.account?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
-        Text(status, style = MaterialTheme.typography.bodyMedium)
+        Text(status.message, style = MaterialTheme.typography.bodyMedium)
         if (library.owner == null) {
             Text("Logowanie i rejestracja w zakładce Match.", style = MaterialTheme.typography.bodySmall)
         } else {
-            if (status.startsWith("Błąd")) TextButton(onClick = library::retry) { Text("Ponów połączenie") }
+            if (status.retry) TextButton(onClick = library::retry) { Text("Ponów połączenie") }
             for (legacy in listOf(true,false)) {
                 if (!legacy || !library.imported(true)) {
                     TextButton(enabled = !busy, onClick = { vm.prepareImport(legacy) }) {
