@@ -34,3 +34,24 @@ Testy na dwóch kontach i dwóch urządzeniach obejmują zmianę konta offline, 
 Zaloguj się przez Match, potem otwórz Profil. Wybierz import sprzed aktualizacji albo import danych gościa. Sprawdź konto i liczbę pozycji. Nie potwierdzaj importu danych innych osób. Nazwa w aplikacji jest prywatna, pseudonim dla znajomych pozostaje w profiles. Zdjęcie i motyw są lokalne. Import wymaga sieci. Historia pokazuje 30 ostatnich wyników. Czyszczenie historii w chmurze wymaga połączenia i dotyczy także starszych wyników.
 
 Reguły dla bazy (default) w cinematch-985c3 opublikowano 16.12.2026 po porównaniu z 2c63290. Poprzednie ścieżki zachowano. Do testów uruchom lokalny emulator Firestore z projektem demo-cinematch, regułami z firestore.rules i adresem 127.0.0.1:18281. Następnie wykonaj polecenie node --test docs/firestore-library.test.mjs. Testy korzystają wyłącznie z danych syntetycznych. Nie potwierdzają synchronizacji na fizycznych urządzeniach.
+
+## Etap 4 — stan synchronizacji
+
+Profil pokazuje potwierdzenie synchronizacji po otrzymaniu danych z serwera dla filmów, preferencji i historii. Oczekujący zapis ma pierwszeństwo przed informacją o danych z pamięci podręcznej. Pusty odczyt z pamięci podręcznej bez lokalnych zmian zachowuje ostatni widok do czasu odpowiedzi serwera. Potwierdzone usunięcie czyści odpowiednie dane.
+
+Przycisk „Ponów połączenie” uruchamia ponownie trzy nasłuchy. Aplikacja pomija spóźnione odpowiedzi poprzedniej sesji. Ponowienie połączenia nie odtwarza zapisu odrzuconego przez serwer. Po takim błędzie sprawdź stan biblioteki i powtórz zmianę.
+
+Przed wydaniem sprawdź na koncie testowym utratę sieci w trakcie zapisu, ponowienie połączenia i przełączenie konta z oczekującą zmianą. Na drugim urządzeniu potwierdź zachowanie danych po odzyskaniu połączenia.
+
+### Test na dwóch emulatorach
+
+Test wymaga dwóch uruchomionych emulatorów z dostępem do sieci i wyłączonym trybem samolotowym. Wymaga też projektu CineMatch z logowaniem przez e-mail. Aplikacja używa osobnej instancji Firebase, aby odizolować sesję testową od konta użytkownika. Skrypt tworzy jednorazowe konto w działającym Firebase i na końcu zgłasza jego usunięcie do Workera.
+
+1. Zbuduj zadania `:app:assembleDebug` i `:app:assembleDebugAndroidTest`. Zainstaluj na obu emulatorach zgodne APK aplikacji i testów przez `adb -s SERIAL install -r -t PLIK.apk`.
+2. Sprawdź identyfikatory przez `adb devices`. Dodaj platform-tools do PATH lub ustaw zmienną ADB na ścieżkę do programu.
+3. Z katalogu projektu uruchom `node docs/device-sync.mjs emulator-5554 emulator-5556`, podstawiając właściwe numery urządzeń. Pierwszy emulator na czas próby przejdzie w tryb samolotowy.
+4. Sprawdź potwierdzenie obu testów i kod 200 usunięcia konta. Po przerwaniu procesu sprawdź stan trybu samolotowego pierwszego emulatora i ewentualne pozostałości konta testowego.
+
+Pierwszy telefon dodaje film do listy, drugi potwierdza odbiór zmianą preferencji. Po utracie sieci pierwszy zapisuje polubienie oraz historię, ponawia nasłuchy i zmienia reakcję na SUPER_LIKE. Drugi oznacza film jako obejrzany, dodaje ocenę i zdejmuje go z listy. Po powrocie sieci oba telefony muszą pokazać ten sam wynik oraz stan pełnej synchronizacji. Test dotyczy zmian różnych pól. Przy równoczesnej modyfikacji tego samego pola obowiązuje kolejność zapisów w Firestore.
+
+Wariant z argumentem `--interrupt` wymaga domyślnej prędkości emulatora. Skrypt ogranicza prędkość pierwszego urządzenia, czeka na stan oczekującego zapisu i dopiero wtedy odłącza sieć. Pierwsze polubienie lub historia mogą dotrzeć przed zerwaniem połączenia. Druga reakcja SUPER_LIKE powstaje już w trybie samolotowym. Skrypt przywraca pełną prędkość i łączność w bloku finally.

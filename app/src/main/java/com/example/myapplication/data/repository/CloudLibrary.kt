@@ -9,8 +9,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
-internal class CloudLibrary(val uid: String) {
-    private val db = FirebaseFirestore.getInstance()
+internal class CloudLibrary(
+    val uid: String,
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
+) {
+
     private val root = db.collection("users").document(uid)
     private val films = root.collection("library")
     private val prefs = root.collection("preferences").document("discovery")
@@ -22,47 +26,53 @@ internal class CloudLibrary(val uid: String) {
     val discovery = MutableStateFlow(DiscoveryPrefs())
     val records = MutableStateFlow<List<MatchRecord>>(emptyList())
     val name = MutableStateFlow("Kinoman")
-    val status = MutableStateFlow("Łączenie z chmurą…")
-    private val states = mutableMapOf<String,SnapshotMetadata>()
-    private var failed = false
+    val status = MutableStateFlow(LibraryStatus.CONNECTING)
+    private var sync = LibrarySync()
     private var closed = false
-    private fun active() = !closed && FirebaseAuth.getInstance().currentUser?.uid == uid
+    private fun active() = !closed && auth.currentUser?.uid == uid
 
-    private fun error() {
-        failed = true
-        status.value = "Błąd synchronizacji. Sprawdź dostęp do Firebase i ponów próbę."
+    private fun error(cause: Exception? = null, fallback: LibraryStatus = LibraryStatus.DATA) {
+        if (!active()) return
+        val reason = when ((cause as? FirebaseFirestoreException)?.code) {
+            FirebaseFirestoreException.Code.PERMISSION_DENIED,
+            FirebaseFirestoreException.Code.UNAUTHENTICATED -> LibraryStatus.ACCESS
+            FirebaseFirestoreException.Code.UNAVAILABLE,
+            FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> LibraryStatus.NETWORK
+            FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED -> LibraryStatus.LIMIT
+            else -> fallback
+        }
+        sync.fail(reason)
+        status.value = sync.status
     }
 
-    private fun received(part: String, meta: SnapshotMetadata) {
-        states[part] = meta
-        if (!failed) status.value = when {
-            states.values.any { it.hasPendingWrites() } -> "Oczekiwanie na zapis w chmurze"
-            states.values.any { it.isFromCache } -> "Dane z pamięci podręcznej • czekam na serwer"
-            states.size < 3 -> "Łączenie z chmurą…"
-            else -> "Zsynchronizowano z chmurą"
-        }
+    private fun received(part: LibraryPart, meta: SnapshotMetadata) {
+        sync.received(part, meta.isFromCache, meta.hasPendingWrites())
+        status.value = sync.status
     }
 
     fun listen() {
         if (!active()) return
         listeners.forEach { it.remove() }
         listeners.clear()
-        states.clear()
-        status.value = "Łączenie z chmurą…"
-        failed = false
-        listeners += films.addSnapshotListener(MetadataChanges.INCLUDE) { snap, _ ->
-            if (!active()) return@addSnapshotListener
-            if (snap == null) return@addSnapshotListener error()
-            if (!snap.metadata.isFromCache || !snap.isEmpty) {
+        val session = LibrarySync()
+        sync = session
+        status.value = session.status
+        listeners += films.addSnapshotListener(MetadataChanges.INCLUDE) { snap, failure ->
+            if (session !== sync || !active()) return@addSnapshotListener
+            if (snap == null) return@addSnapshotListener error(failure, LibraryStatus.ERROR)
+            if (session.replace(snap.metadata.isFromCache, snap.isEmpty, snap.metadata.hasPendingWrites())) {
                 items.value = snap.documents.mapNotNull { doc ->
                     runCatching { LibraryItem(requireNotNull(doc.data)) }.getOrElse { error(); null }
                 }
             }
-            received("films",snap.metadata)
+            received(LibraryPart.FILMS, snap.metadata)
         }
-        listeners += prefs.addSnapshotListener(MetadataChanges.INCLUDE) { doc, _ ->
-            if (!active()) return@addSnapshotListener
-            if (doc == null) return@addSnapshotListener error()
+        listeners += prefs.addSnapshotListener(MetadataChanges.INCLUDE) { doc, failure ->
+            if (session !== sync || !active()) return@addSnapshotListener
+            if (doc == null) return@addSnapshotListener error(failure, LibraryStatus.ERROR)
+            if (!session.replace(doc.metadata.isFromCache, !doc.exists(), doc.metadata.hasPendingWrites())) {
+                return@addSnapshotListener received(LibraryPart.PREFS, doc.metadata)
+            }
             val data = doc.data.orEmpty()
             genres.value = (data["genres"] as? Map<*,*>)?.mapNotNull { (k,v) ->
                 val id = k.toString().toIntOrNull() ?: return@mapNotNull null
@@ -71,13 +81,16 @@ internal class CloudLibrary(val uid: String) {
             discovery.value = DiscoveryPrefs((data["platforms"] as? List<*>)?.mapNotNull {
                 (it as? Number)?.toInt()
             }?.toSet().orEmpty(), data["mode"] as? String)
-            name.value = doc.getString("name") ?: "Kinoman"
-            received("prefs",doc.metadata)
+            name.value = (data["name"] as? String) ?: "Kinoman"
+            received(LibraryPart.PREFS, doc.metadata)
         }
         listeners += history.orderBy("time",Query.Direction.DESCENDING).limit(30)
-            .addSnapshotListener(MetadataChanges.INCLUDE) { snap, _ ->
-                if (!active()) return@addSnapshotListener
-                if (snap == null) return@addSnapshotListener error()
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snap, failure ->
+                if (session !== sync || !active()) return@addSnapshotListener
+                if (snap == null) return@addSnapshotListener error(failure, LibraryStatus.ERROR)
+                if (!session.replace(snap.metadata.isFromCache, snap.isEmpty, snap.metadata.hasPendingWrites())) {
+                    return@addSnapshotListener received(LibraryPart.HISTORY, snap.metadata)
+                }
                 records.value = snap.documents.mapNotNull { doc ->
                     runCatching {
                         val record = gson.fromJson(doc.getString("record"), MatchRecord::class.java)
@@ -85,7 +98,7 @@ internal class CloudLibrary(val uid: String) {
                         record
                     }.getOrElse { error(); null }
                 }
-                received("history",snap.metadata)
+                received(LibraryPart.HISTORY, snap.metadata)
             }
     }
 
@@ -97,7 +110,7 @@ internal class CloudLibrary(val uid: String) {
 
     private fun write(ref: DocumentReference, fields: Fields) {
         if (!active() || fields.isEmpty()) return
-        ref.set(fields,SetOptions.mergeFields(fields.keys.toList())).addOnFailureListener { error() }
+        ref.set(fields,SetOptions.mergeFields(fields.keys.toList())).addOnFailureListener { error(it, LibraryStatus.WRITE) }
     }
 
     fun save(key: String, fields: Fields) = write(films.document(key),fields)
@@ -116,7 +129,7 @@ internal class CloudLibrary(val uid: String) {
                 if (docs.size < 200) break
             }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { error() }
+        catch (e: Exception) { error(e, LibraryStatus.WRITE) }
     }
 
     suspend fun import(source: ImportData) {

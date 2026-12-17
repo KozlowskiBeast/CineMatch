@@ -59,7 +59,7 @@ class LibraryRepository(
     private fun prefs(key: String) = requireNotNull(context).getSharedPreferences(key,Context.MODE_PRIVATE)
     private val guestSettings by lazy { prefs("settings_guest") }
     private val guestHistory by lazy { prefs("match_history_guest") }
-    val status: StateFlow<String> = cloud?.status ?: MutableStateFlow("Biblioteka gościa • tylko na tym urządzeniu")
+    val status: StateFlow<LibraryStatus> = cloud?.status ?: MutableStateFlow(LibraryStatus.GUEST)
     val discovery = cloud?.discovery ?: MutableStateFlow(if (context == null) DiscoveryPrefs() else guestSettings.selection())
     val name = cloud?.name ?: MutableStateFlow(if (context == null) "Kinoman" else guestSettings.getString("username","Kinoman").orEmpty())
     val records = cloud?.records ?: MutableStateFlow(if (context == null) emptyList() else guestHistory.history())
