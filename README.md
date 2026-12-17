@@ -67,3 +67,15 @@ Test OnlineRoundTest łączy się z rzeczywistym projektem Firebase i Workerem C
 ```powershell
 .\gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.liveRooms=true"
 ```
+
+## Rekomendacje i wyszukiwanie
+
+W „Odkrywaj” filtry gatunków, lat, ocen i platform działają również po wpisaniu tytułu. Odrzucone i obejrzane pozycje można znaleźć po nazwie. Poza wyszukiwaniem są pomijane w propozycjach. Sortowanie według oceny lub daty obejmuje załadowane wyniki.
+
+„Dla Ciebie” wykorzystuje maksymalnie cztery tytuły z oceną co najmniej 7/10 lub pozytywną reakcją. Wspólne wskazania i ulubione gatunki zwiększają wagę propozycji. Wcześniej wyświetlane pozycje mają niższy priorytet. Przy niedoborze trafień aplikacja uzupełnia listę propozycjami z katalogu. Powód rekomendacji jest widoczny na karcie.
+
+Testy CatalogFlowTest używają tymczasowej biblioteki Room. Dodatkowy test z bieżącym polskim katalogiem wymaga internetu. Dane o dostępności zmieniają się w czasie.
+
+```powershell
+.\gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.example.myapplication.CatalogFlowTest" "-Pandroid.testInstrumentationRunnerArguments.liveCatalog=true"
+```

@@ -54,7 +54,7 @@ data class CatalogBatch(
     val hasMore get() = pages.isNotEmpty() || reserve.isNotEmpty()
 }
 
-private fun todayInPoland() = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
+internal fun todayInPoland() = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
     timeZone = TimeZone.getTimeZone("Europe/Warsaw")
 }.format(Date())
 
@@ -167,7 +167,11 @@ class PolishCatalog @Inject constructor(
     ): CatalogBatch {
         val today = todayInPoland()
         val search = request.query.isNotBlank()
-        val skip = excluded + (if (search) emptySet() else watched()) +
+        val rejected = if (!search && shelf == Shelf.DISCOVER) {
+            library.getMatchedMovies().first().filter { it.matchType == "REJECT" }
+                .map { "${it.type.path}/${it.id}" }.toSet()
+        } else emptySet()
+        val skip = excluded + rejected + (if (search) emptySet() else watched()) +
             (if (cursor == null) emptySet() else previous.map { it.key })
         val recent = rotation.history(shelf)
         val last = previous.map { it.key }.toSet()
@@ -177,7 +181,8 @@ class PolishCatalog @Inject constructor(
         if (cursor == null && !search && request.type != MediaType.TV &&
             (onlyCinema || (request.platforms.isEmpty() && request.discovery == Discovery.POPULAR))) {
             val playing = if (onlyCinema) cinema() else optionalCinema()
-            pool += playing.filter { request.accepts(it, today) && it.key !in skip }
+            val eligible = playing.filter { request.accepts(it, today) && it.key !in skip }
+            pool += if (request.platforms.isEmpty()) eligible else verify(eligible, request.platforms)
             if (onlyCinema) pages.clear()
         }
         var attempts = 0
@@ -197,15 +202,16 @@ class PolishCatalog @Inject constructor(
             }
             if (cursor == null && page == 1) {
                 val rest = (2..minOf(response.totalPages, 500)).toList()
-                pages += if (search || request.current) rest else rest.chunked(40).flatMap { it.shuffled() }
+                pages += if (search || request.current || request.discovery != Discovery.POPULAR) rest else rest.chunked(40).flatMap { it.shuffled() }
             }
             val valid = response.results.filter { it.key !in skip && request.accepts(it, today) }
             pool += if (search || request.current) verify(valid, request.platforms) else valid
-            if (search || request.current) break
+            if ((search || request.current) && pool.isNotEmpty()) break
         }
         val sorted = when {
             search -> pool.distinctBy { it.key }
             request.current -> prioritize(pool, recent, last)
+            request.discovery != Discovery.POPULAR -> request.discovery.orderTitles(pool)
             else -> prioritize(pool, recent, last, cinemaLimit = maxOf(1, size / 5))
         }
         val items = sorted.take(size)

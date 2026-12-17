@@ -61,11 +61,11 @@ class ForYou @Inject constructor(
         val recent = rotation.history(Shelf.RECOMMENDED).toSet()
         val last = previous.map { it.key }.toSet()
         fun favorite(movie: Movie) = movie.genreIds.orEmpty().firstNotNullOfOrNull { genres[it] }
-        val candidates = sources.values.map { it.first().first }
+        val today = todayInPoland()
+        val candidates = sources.values.map { it.first().first }.filter { Browse().accepts(it, today) }
         fun reasons(movie: Movie) = sources.getValue(movie.key).map { it.second }
-        val ranked = candidates.shuffled().sortedByDescending { movie ->
-            reasons(movie).sumOf { it.weight } + (if (favorite(movie) != null) 8 else 0) -
-                (if (movie.key in last) 60 else if (movie.key in recent) 10 else 0)
+        val ranked = rankSuggestions(candidates, last, recent) { movie ->
+            reasons(movie).sumOf { it.weight } + (if (favorite(movie) != null) 8 else 0)
         }
         val verified = catalog.verify(ranked.take(16), platforms)
         val results = verified.map { movie ->
@@ -76,8 +76,14 @@ class ForYou @Inject constructor(
 
         suspend fun supplement(ids: Set<Int>) {
             if (results.size >= 20) return
-            val batch = catalog.load(Browse(platforms = platforms, anyGenres = ids), Shelf.RECOMMENDED,
-                previous, excluded = excluded + results.map { it.movie.key }, size = 20 - results.size)
+            val batch = try {
+                catalog.load(Browse(platforms = platforms, anyGenres = ids), Shelf.RECOMMENDED,
+                    previous, excluded = excluded + results.map { it.movie.key }, size = 20 - results.size)
+            } catch (e: java.io.IOException) {
+                if (results.isEmpty()) throw e else return
+            } catch (e: retrofit2.HttpException) {
+                if (results.isEmpty()) throw e else return
+            }
             results += batch.items.map { movie ->
                 val reason = favorite(movie)?.let { "Ulubiony gatunek · $it" }
                     ?: when {
@@ -89,7 +95,7 @@ class ForYou @Inject constructor(
             }
         }
         if (genres.isNotEmpty()) supplement(genres.keys)
-        if (results.size < 8 || genres.isEmpty()) supplement(emptySet())
+        if (results.size < 20) supplement(emptySet())
         results
     }
 }
