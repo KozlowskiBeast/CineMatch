@@ -3,6 +3,7 @@ package com.example.myapplication.ui.viewmodel
 import com.example.myapplication.data.repository.*
 import com.example.myapplication.data.model.WatchProvider
 import com.example.myapplication.data.api.Discovery
+import com.example.myapplication.data.api.orderTitles
 import com.example.myapplication.data.api.Browse
 import com.example.myapplication.data.api.PolishCatalog
 import com.example.myapplication.data.api.Shelf
@@ -129,6 +130,9 @@ class SearchViewModel @Inject constructor(
             library.discovery.collect { value ->
                 val next = Discovery.entries.firstOrNull { it.name == value.mode } ?: Discovery.POPULAR
                 if (selected.value != value.ids || mode.value != next) {
+                    if (value.ids.isNotEmpty() && _mediaType.value == MediaType.MOVIE) {
+                        _categoryMode.value = SearchCategoryMode.POPULAR
+                    }
                     selected.value = value.ids
                     mode.value = next
                     load()
@@ -151,15 +155,15 @@ class SearchViewModel @Inject constructor(
             batch = null
             _hasMore.value = false
         }
-        val request = if (query.isNotBlank()) Browse(type = _mediaType.value, query = query, platforms = selected.value)
-        else Browse(
+        val request = Browse(
+            query = query,
             type = _mediaType.value,
             genres = _selectedGenreIds.value,
             years = _yearRange.value.takeUnless { it == years },
             ratings = _ratingRange.value,
             platforms = selected.value,
             discovery = mode.value,
-            current = _categoryMode.value == SearchCategoryMode.NOW_PLAYING
+            current = query.isEmpty() && _categoryMode.value == SearchCategoryMode.NOW_PLAYING
         )
         searchJob = viewModelScope.launch {
             try {
@@ -168,7 +172,12 @@ class SearchViewModel @Inject constructor(
                 val next = catalog.load(request, Shelf.DISCOVER, previous, if (append) batch else null)
                 batch = next
                 _hasMore.value = next.hasMore
-                _movies.value = if (append) previous + next.items else next.items
+                val combined = if (append) previous + next.items else next.items
+                _movies.value = if (query.isBlank() && !request.current && request.discovery != Discovery.POPULAR) {
+                    request.discovery.orderTitles(combined)
+                } else combined
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 failedAppend = append
                 _error.value = e.movieError()
@@ -250,7 +259,6 @@ class SearchViewModel @Inject constructor(
 
     fun applyFilters() {
         _mediaType.value = _filterType.value
-        _searchQuery.value = ""
         _categoryMode.value = SearchCategoryMode.POPULAR
         load()
     }

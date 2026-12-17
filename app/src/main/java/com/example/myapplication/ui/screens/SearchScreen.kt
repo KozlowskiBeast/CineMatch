@@ -267,7 +267,7 @@ fun SearchScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 if (searchQuery.isNotBlank()) {
-                    Text("Zastosowanie filtrów zastąpi wyszukiwanie po tytule.")
+                    Text("Filtry zawężą wyniki dla „$searchQuery”.")
                 }
                 val filterType by viewModel.filterType.collectAsState()
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
