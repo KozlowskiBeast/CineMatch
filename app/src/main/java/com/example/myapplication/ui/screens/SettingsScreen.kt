@@ -70,8 +70,10 @@ fun SettingsScreen(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Wyczyścić historię Match?") },
-            text = { Text("Usuniesz polubienia i odrzucenia z Match. Historia oglądania i oceny pozostaną bez zmian.") },
+            title = { Text("Usunąć decyzje Match?") },
+            text = { Text("Usuniesz polubienia, superpolubienia i odrzucenia " +
+                (if (viewModel.library.owner != null) "z konta na wszystkich urządzeniach." else "gościa na tym urządzeniu.") +
+                " Zachowasz historię rund, obejrzane tytuły i oceny.") },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.clearMatches()
@@ -194,10 +196,10 @@ fun SettingsScreen(
             )
             SettingsClickableItem(
                 icon = Icons.Default.Delete,
-                title = "Wyczyść decyzje Match",
-                subtitle = "Usuwa polubienia i odrzucenia",
+                title = if (viewModel.clearing.collectAsState().value) "Usuwanie decyzji…" else "Wyczyść decyzje Match",
+                subtitle = viewModel.clearResult.collectAsState().value ?: "Usuwa polubienia, superpolubienia i odrzucenia",
                 iconTint = MaterialTheme.colorScheme.error,
-                onClick = { confirmClear = true }
+                onClick = { if (!viewModel.clearing.value) confirmClear = true }
             )
 
             Spacer(modifier = Modifier.height(32.dp))

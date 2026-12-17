@@ -11,6 +11,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -74,6 +82,7 @@ fun SearchScreen(
     onRefreshHandled: () -> Unit = {}
 ) {
     val grid = rememberLazyGridState()
+    val focus = LocalFocusManager.current
     LaunchedEffect(refreshRequested) {
         if (refreshRequested) {
             grid.requestScrollToItem(0)
@@ -131,10 +140,12 @@ fun SearchScreen(
         )
         OutlinedTextField(
             value = searchQuery,
-            onValueChange = viewModel::onSearchQueryChanged,
+            onValueChange = { grid.requestScrollToItem(0); viewModel.onSearchQueryChanged(it) },
             placeholder = { Text("Szukaj filmu lub serialu") },
             leadingIcon = { Icon(Icons.Default.Search, null) },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             trailingIcon = {
@@ -173,10 +184,18 @@ fun SearchScreen(
                 }
             }
             androidx.compose.material3.FilledTonalIconButton(
-                onClick = { viewModel.openFilters(); showBottomSheet = true }
+                modifier = Modifier.semantics {
+                    contentDescription = "Filtry"
+                    stateDescription = "Liczba aktywnych filtrów: $activeFilterCount"
+                },
+                onClick = {
+                    focus.clearFocus()
+                    viewModel.openFilters()
+                    showBottomSheet = true
+                }
             ) {
                 if (activeFilterCount > 0) Text(activeFilterCount.toString())
-                else Icon(Icons.Default.FilterList, "Filtry")
+                else Icon(Icons.Default.FilterList, null)
             }
         }
 
@@ -190,18 +209,21 @@ fun SearchScreen(
                     CircularProgressIndicator(
                         modifier = Modifier.align(Alignment.Center)
                     )
-                } else if (error != null && movies.isEmpty()) {
-                    Button(onClick = viewModel::retry, modifier = Modifier.align(Alignment.Center)) {
-                        Text("$error Spróbuj ponownie")
-                    }
                 } else if (movies.isEmpty()) {
-                    Button(
-                        enabled = !appending && !isRefreshing,
-                        onClick = { if (error != null) viewModel.retry() else if (hasMore) viewModel.loadMore() else viewModel.refresh() },
-                        modifier = Modifier.align(Alignment.Center)
-                    ) {
-                        Text(if (hasMore) "Sprawdź kolejne wyniki" else "Brak wyników w Polsce. Odśwież")
-                    }
+                    SearchFeedback(
+                        error = error,
+                        hasMore = hasMore,
+                        busy = appending || isRefreshing,
+                        hasFilters = activeFilterCount > 0,
+                        hasQuery = searchQuery.isNotBlank(),
+                        hasPlatforms = platforms.isNotEmpty(),
+                        retry = viewModel::retry,
+                        loadMore = viewModel::loadMore,
+                        reset = viewModel::resetFilters,
+                        clearQuery = { viewModel.onSearchQueryChanged("") },
+                        selectPlatforms = { customize = true },
+                        refresh = viewModel::refresh
+                    )
                 } else {
                     LazyVerticalGrid(
                         state = grid,
@@ -243,109 +265,107 @@ fun SearchScreen(
             },
             sheetState = sheetState
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Filtry zaawansowane",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        TextButton(onClick = viewModel::clearDraft) {
+                            Text("Resetuj")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    if (searchQuery.isNotBlank()) {
+                        Text("Filtry zawężą wyniki dla „$searchQuery”.")
+                    }
+                    val filterType by viewModel.filterType.collectAsState()
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(null to "Wszystko", MediaType.MOVIE to "Filmy", MediaType.TV to "Seriale").forEach { (type, label) ->
+                            FilterChip(
+                                selected = filterType == type,
+                                onClick = { viewModel.selectFilterType(type) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
                     Text(
-                        text = "Filtry zaawansowane",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        text = when {
+                            filterType == null -> "Wybierz Filmy lub Seriale powyżej, aby zobaczyć gatunki."
+                            genres.isEmpty() && genreError == null -> "Ładowanie gatunków…"
+                            else -> "Gatunki"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
                     )
-                    TextButton(onClick = viewModel::clearDraft) {
-                        Text("Resetuj")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (genreError != null) {
+                        TextButton(onClick = viewModel::fetchGenres) { Text("$genreError Ponów pobieranie gatunków") }
                     }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                if (searchQuery.isNotBlank()) {
-                    Text("Filtry zawężą wyniki dla „$searchQuery”.")
-                }
-                val filterType by viewModel.filterType.collectAsState()
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(null to "Wszystko", MediaType.MOVIE to "Filmy", MediaType.TV to "Seriale").forEach { (type, label) ->
-                        FilterChip(
-                            selected = filterType == type,
-                            onClick = { viewModel.selectFilterType(type) },
-                            label = { Text(label) }
-                        )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        genres.forEach { genre ->
+                            val isSelected = selectedGenreIds.contains(genre.id)
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { viewModel.toggleGenreSelection(genre.id) },
+                                label = { Text(genre.name) }
+                            )
+                        }
                     }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 2. SUWAK ZAKRESU ROKU PRODUKCJI
+                    Text(
+                        text = "Rok produkcji: ${yearRange.start.toInt()} – ${yearRange.endInclusive.toInt()}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    RangeSlider(
+                        value = yearRange,
+                        onValueChange = { viewModel.updateYearRange(it) },
+                        valueRange = viewModel.years,
+                        steps = viewModel.years.endInclusive.toInt() - 1991
+                    )
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 3. SUWAK DLA OCENY Z WIZUALIZACJĄ GWIAZDEK
+                    Text(
+                        text = "Ocena użytkowników: ${String.format(Locale.getDefault(), "%.1f", ratingRange.start)} – ${String.format(Locale.getDefault(), "%.1f", ratingRange.endInclusive)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    StarRatingVisualization(ratingRange = ratingRange)
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    RangeSlider(
+                        value = ratingRange,
+                        onValueChange = { viewModel.updateRatingRange(it) },
+                        valueRange = 0f..10f,
+                        steps = 19
+                    )
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
                 }
-                Text(
-                    text = when {
-                        filterType == null -> "Wybierz Filmy lub Seriale powyżej, aby zobaczyć gatunki."
-                        genres.isEmpty() && genreError == null -> "Ładowanie gatunków…"
-                        else -> "Gatunki"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                if (genreError != null) {
-                    TextButton(onClick = viewModel::fetchGenres) { Text("$genreError Ponów pobieranie gatunków") }
-                }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    genres.forEach { genre ->
-                        val isSelected = selectedGenreIds.contains(genre.id)
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { viewModel.toggleGenreSelection(genre.id) },
-                            label = { Text(genre.name) }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // 2. SUWAK ZAKRESU ROKU PRODUKCJI
-                Text(
-                    text = "Rok produkcji: ${yearRange.start.toInt()} – ${yearRange.endInclusive.toInt()}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                RangeSlider(
-                    value = yearRange,
-                    onValueChange = { viewModel.updateYearRange(it) },
-                    valueRange = viewModel.years,
-                    steps = viewModel.years.endInclusive.toInt() - 1991
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // 3. SUWAK DLA OCENY Z WIZUALIZACJĄ GWIAZDEK
-                Text(
-                    text = "Ocena użytkowników: ${String.format(Locale.getDefault(), "%.1f", ratingRange.start)} – ${String.format(Locale.getDefault(), "%.1f", ratingRange.endInclusive)}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                StarRatingVisualization(ratingRange = ratingRange)
-
-                Spacer(modifier = Modifier.height(8.dp))
-                RangeSlider(
-                    value = ratingRange,
-                    onValueChange = { viewModel.updateRatingRange(it) },
-                    valueRange = 0f..10f,
-                    steps = 19
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // PRZYCISK ZASTOSUJ
+                androidx.compose.material3.HorizontalDivider()
+                Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = {
                         scope.launch { sheetState.hide() }.invokeOnCompletion {
@@ -353,11 +373,12 @@ fun SearchScreen(
                                 showBottomSheet = false
                             }
                         }
+                        grid.requestScrollToItem(0)
                         viewModel.applyFilters()
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
+                        .heightIn(min = 50.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Zastosuj filtry", fontSize = MaterialTheme.typography.titleMedium.fontSize)

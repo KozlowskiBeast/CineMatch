@@ -13,7 +13,7 @@ class SearchFiltersTest {
         ui.onNode(hasSetTextAction()).performTextReplacement("Interstellar")
         ui.onNodeWithContentDescription("Filtry").performClick()
         ui.waitUntil(10000) { ui.onAllNodesWithText("Zastosuj filtry").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("Zastosuj filtry").performScrollTo().performClick()
+        ui.onNodeWithText("Zastosuj filtry").assertIsDisplayed().performClick()
         ui.waitUntil(10000) { ui.onAllNodesWithText("Zastosuj filtry").fetchSemanticsNodes().isEmpty() }
         ui.onNode(hasSetTextAction() and hasText("Interstellar")).assertExists()
     }

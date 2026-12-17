@@ -1,6 +1,6 @@
 package com.example.myapplication.together
 
-import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -9,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -20,7 +19,7 @@ internal fun Login(vm: TogetherViewModel) {
     var nickname by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     Heading(if (register) "Załóż konto" else "Zaloguj się")
     if (register) {
         OutlinedTextField(nickname, { nickname = it.take(24) }, Modifier.fillMaxWidth(),

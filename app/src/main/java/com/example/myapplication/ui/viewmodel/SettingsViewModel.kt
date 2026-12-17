@@ -21,8 +21,20 @@ class SettingsViewModel @Inject constructor(
     val stats = library.libraryStats()
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+    val clearing = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val clearResult = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
     fun clearMatches() {
-        viewModelScope.launch { library.clearMatches() }
+        if (!clearing.compareAndSet(false, true)) return
+        clearResult.value = null
+        viewModelScope.launch {
+            try {
+                clearResult.value = if (library.clearMatches()) "Usunięto decyzje Match."
+                    else "Nie udało się usunąć wszystkich danych. Sprawdź połączenie i spróbuj ponownie."
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { clearResult.value = "Nie udało się zakończyć usuwania." }
+            finally { clearing.value = false }
+        }
     }
 
     private val _palette = MutableStateFlow(

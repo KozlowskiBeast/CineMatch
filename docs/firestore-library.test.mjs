@@ -63,3 +63,44 @@ test('two sessions on the same account preserve unrelated fields',async()=>{
   assert.equal(fields.watchedAt.integerValue,'75')
   await request(path+'?updateMask.fieldPaths=rating',identity('otherAccount'),{rating:num(9)},403)
 })
+
+test('clear all three reactions in a batch without losing ratings or watchlist', async () => {
+  const paths = ['LIKE','SUPER_LIKE','REJECT'].map((reaction,i) => ({
+    path:'library/movie_'+(101+i), fields:{...film,id:num(101+i),reaction:str(reaction),rating:num(8),watchedAt:num(80)}
+  }))
+  for (const {path,fields} of paths) await request(path,user,fields,200)
+  const base = root.split('/users/')[0]
+  const writes = paths.map(({path}) => ({
+    update:{name:root.slice(root.indexOf('projects/'))+path,
+      fields:{reaction:{nullValue:null},reactedAt:{nullValue:null}}},
+    updateMask:{fieldPaths:['reaction','reactedAt']},currentDocument:{exists:true}
+  }))
+  const result = await fetch(base+':commit',{method:'POST',
+    headers:{Authorization:'Bearer '+user,'Content-Type':'application/json'},body:JSON.stringify({writes})})
+  assert.equal(result.status,200,await result.text())
+  for (const {path,fields} of paths) {
+    const saved = await request(path,user,null,200)
+    assert.deepEqual(saved.fields,{...fields,reaction:{nullValue:null},reactedAt:{nullValue:null}})
+  }
+})
+
+test('clear reactions beyond the first page',async()=>{
+ const root = 'http://127.0.0.1:18281/v1/projects/'+project+'/databases/(default)/documents/users/'+owner+'Pages/'
+ const user = identity(owner+'Pages')
+ const base=root.split('/users/')[0]
+ const headers={'Content-Type':'application/json',Authorization:'Bearer '+user}
+ async function post(url,body,h=headers){
+  const res=await fetch(url,{headers:h,method:'POST',body:JSON.stringify(body)})
+  const data=await res.json()
+  assert.equal(res.status,200,JSON.stringify(data.error))
+  return data
+ }
+ const prefix=root.slice(root.indexOf('projects/'))+'library/movie_'
+ await post(base+':commit',{writes:Array.from({length:201},(_,i)=>({update:{name:prefix+(i+1),fields:{...film,id:num(i+1)}}}))},{...headers,Authorization:'Bearer owner'})
+ for(const count of [200,1,0]){
+  const rows=await post(root.slice(0,-1)+':runQuery',{structuredQuery:{from:[{collectionId:'library'}],where:{fieldFilter:{field:{fieldPath:'reaction'},op:'IN',value:{arrayValue:{values:['LIKE','REJECT','SUPER_LIKE'].map(str)}}}},limit:200}})
+  const docs=rows.filter(r=>r.document)
+  assert.equal(docs.length,count)
+  if(count)await post(base+':commit',{writes:docs.map(({document:{name}})=>({update:{name,fields:{reaction:{nullValue:null},reactedAt:{nullValue:null}}},updateMask:{fieldPaths:['reaction','reactedAt']},currentDocument:{exists:true}}))})
+ }
+})

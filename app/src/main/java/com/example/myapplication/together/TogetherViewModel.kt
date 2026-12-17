@@ -44,8 +44,21 @@ class TogetherViewModel @Inject constructor(
         library.append(record)
     }
 
+    val cloudHistory = library.owner != null
+    val clearing = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val clearResult = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
     fun clearHistory() {
-        viewModelScope.launch { library.clearHistory() }
+        if (!clearing.compareAndSet(false, true)) return
+        clearResult.value = null
+        viewModelScope.launch {
+            try {
+                clearResult.value = if (library.clearHistory()) "Usunięto historię dopasowań."
+                    else "Nie udało się usunąć wszystkich danych. Sprawdź połączenie i spróbuj ponownie."
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { clearResult.value = "Nie udało się zakończyć usuwania." }
+            finally { clearing.value = false }
+        }
     }
 
     private val cloud = if (FirebaseApp.getApps(context).any { it.name == FirebaseApp.DEFAULT_APP_NAME }) Online(http) else null
