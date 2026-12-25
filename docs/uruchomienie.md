@@ -52,7 +52,7 @@ Skrypt sprawdza podpis i pokazuje wersję aplikacji, identyfikator pakietu oraz 
 
 ## Wersja dla testerów i wydanie
 
-Wersja 1.1 ma kod 2. Żeby zaktualizować wcześniejsze APK bez utraty danych, użyj tego samego identyfikatora i certyfikatu co wcześniej. Jeśli Android odrzuca aktualizację, porównaj te wartości w obu plikach przed odinstalowaniem aplikacji. Odinstalowanie usuwa lokalne dane gościa.
+Wersja 2.0 ma kod 3. Wersja 1.1 miała kod 2. Żeby zaktualizować wcześniejsze APK bez utraty danych, użyj tego samego identyfikatora i certyfikatu co wcześniej. Jeśli Android odrzuca aktualizację, porównaj te wartości w obu plikach przed odinstalowaniem aplikacji. Odinstalowanie usuwa lokalne dane gościa.
 
 Wariant release ma wyłączone debugowanie. Poniższe polecenie buduje niepodpisane pliki do kontroli kompilacji.
 

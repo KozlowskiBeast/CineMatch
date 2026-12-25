@@ -239,7 +239,7 @@ private fun Setup(vm: TogetherViewModel) {
             Switch(demo, { demo = it })
         }
     }
-    val filters = if (demo) MatchFilters() else MatchOptions(vm, choice, MatchFilters(
+    val filters = if (demo) MatchFilters() else matchOptions(vm, choice, MatchFilters(
         if (last?.choice == choice) last.filters.genres else emptySet(),
         last?.filters?.platforms.orEmpty()
     ))

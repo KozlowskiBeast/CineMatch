@@ -17,7 +17,7 @@ internal fun FriendPicker(vm: TogetherViewModel, pick: Pick? = null) {
     val uid = vm.uid ?: return
     val candidates = vm.friends.filter { pick != null || it !in vm.round?.names.orEmpty() }
     var selecting by rememberSaveable(uid) { mutableStateOf(false) }
-    var selected by rememberSaveable(uid) { mutableStateOf(arrayListOf<String>()) }
+    var selected by rememberSaveable(uid) { mutableStateOf(emptyList<String>()) }
     var sending by remember { mutableStateOf(false) }
     if (candidates.isEmpty()) return
     OutlinedButton({ selecting = true }, Modifier.fillMaxWidth(), enabled = !vm.busy) {
@@ -37,7 +37,7 @@ internal fun FriendPicker(vm: TogetherViewModel, pick: Pick? = null) {
                     items(candidates.sortedByDescending { vm.social.online(it) }, key = { it }) { id ->
                         val checked = id in selected
                         TextButton({
-                            selected = ArrayList(if (checked) selected - id else selected + id)
+                            selected = if (checked) selected - id else selected + id
                             sending = false
                         }, enabled = !vm.busy && (checked || targets.size < limit), modifier = Modifier.fillMaxWidth()) {
                             Checkbox(checked, null)
@@ -58,7 +58,7 @@ internal fun FriendPicker(vm: TogetherViewModel, pick: Pick? = null) {
                 Text("Wyślij")
             }
         },
-        dismissButton = { TextButton({ selecting = false; sending = false; selected.clear() }) { Text("Zamknij") } }
+        dismissButton = { TextButton({ selecting = false; sending = false; selected = emptyList() }) { Text("Zamknij") } }
     )
 }
 

@@ -23,7 +23,7 @@ internal fun FavoriteGenres(vm: HistoryViewModel) {
     if (!show) return
     val options by vm.options.collectAsState()
     val error by vm.genreError.collectAsState()
-    var selected by rememberSaveable { mutableStateOf(ArrayList(favorites.map { it.id })) }
+    var selected by rememberSaveable { mutableStateOf(favorites.map { it.id }) }
     LaunchedEffect(vm) { vm.loadGenres() }
     AlertDialog(
         onDismissRequest = { show = false },
@@ -36,14 +36,14 @@ internal fun FavoriteGenres(vm: HistoryViewModel) {
                 } else if (options.isEmpty()) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 } else {
-                    TextButton({ selected = arrayListOf() }) { Text("Odznacz wszystkie") }
+                    TextButton({ selected = emptyList() }) { Text("Odznacz wszystkie") }
                     LazyColumn(Modifier.heightIn(max = 350.dp)) {
                         items(options, key = { it.id }) { genre ->
                             val checked = genre.id in selected
                             Row(
                                 Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                     .toggleable(checked, role = Role.Checkbox) {
-                                        selected = ArrayList(if (it) selected + genre.id else selected - genre.id)
+                                        selected = if (it) selected + genre.id else selected - genre.id
                                     },
                                 verticalAlignment = Alignment.CenterVertically
                             ) {

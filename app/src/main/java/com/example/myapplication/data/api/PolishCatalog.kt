@@ -70,10 +70,17 @@ class PolishCatalog @Inject constructor(
     private val slots = Semaphore(4)
     private val providerLocks = Array(64) { Mutex() }
     private data class Cached(val until: Long, val providers: List<WatchProvider>)
-    private val cache = LinkedHashMap<String, Cached>()
+    private val cache = object : LinkedHashMap<String, Cached>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Cached>?) = size > 500
+    }
 
     private fun cachedProviders(key: String) = synchronized(cache) {
-        cache[key]?.takeIf { it.until > System.currentTimeMillis() }?.providers
+        val entry = cache[key] ?: return@synchronized null
+        if (entry.until > System.currentTimeMillis()) entry.providers
+        else {
+            cache.remove(key)
+            null
+        }
     }
 
     suspend fun providers(type: MediaType, id: Int): List<WatchProvider> {
@@ -85,7 +92,6 @@ class PolishCatalog @Inject constructor(
                 val providers = api.getWatchProviders(id, type.path).results?.get("PL")?.providers().orEmpty()
                 synchronized(cache) {
                     cache[key] = Cached(System.currentTimeMillis() + 30 * 60_000L, providers)
-                    if (cache.size > 500) cache.remove(cache.keys.first())
                 }
                 providers
             }

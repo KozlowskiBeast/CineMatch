@@ -22,15 +22,24 @@ Bieżący katalog wymaga internetu. Aplikacja korzysta z serwera wskazanego w `C
 
 ## Biblioteka i rekomendacje
 
-W zakładce **Odkrywaj** można filtrować tytuły według gatunku, roku, oceny i dostępności na platformach VOD w Polsce. Zakładka na plakacie dodaje tytuł do listy „Do obejrzenia”. Ikona oka przenosi go do obejrzanych. Polubienia zapisują się osobno.
+W zakładce **Odkrywaj** można filtrować tytuły według gatunku, roku, oceny i dostępności na platformach VOD w Polsce. Zakładka na plakacie dodaje tytuł do listy „Do obejrzenia”. Ikona oka przenosi go do obejrzanych. Po pomyłce można wybrać **Cofnij**. Polubienia zapisują się osobno.
 
-Sekcja **Dla Ciebie** korzysta z maksymalnie czterech polubionych lub wysoko ocenionych tytułów (od 7/10). Aplikacja pobiera podobne filmy z TMDB i wyżej umieszcza te, które powtarzają się w kilku zestawach propozycji lub pasują do ulubionych gatunków. Na karcie widać powód polecenia.
+Sekcja **Dla Ciebie** korzysta z maksymalnie czterech polubionych lub wysoko ocenionych tytułów (od 7/10). Aplikacja pobiera podobne filmy z TMDB i wyżej umieszcza te, które powtarzają się w kilku zestawach propozycji lub pasują do ulubionych gatunków. Superpolubienie ma dwa razy większą wagę niż zwykłe polubienie. Filmy podobne do ostatnio odrzuconego trafiają niżej na liście. Na karcie widać powód polecenia.
+
+## Pierwsze szkice
+
+Na telefonie karta filmu zajmuje większość ekranu. Na tablecie obok plakatu mieści się też menu. Tak wyglądał pomysł na oba widoki na początku projektu.
+
+<p>
+  <img src="docs/makiety/match-telefon.jpg" height="340" alt="Szkic głosowania i historii na telefonie">
+  <img src="docs/makiety/match-tablet.jpg" height="340" alt="Szkic karty filmu na tablecie">
+</p>
 
 ## Od strony technicznej
 
 Interfejs powstał w Jetpack Compose. Room przechowuje bibliotekę gościa na telefonie. Po zalogowaniu przez Google lub e-mail biblioteka synchronizuje się przez Cloud Firestore. W pokojach online Cloudflare Worker liczy głosy, dzięki czemu uczestnicy widzą wynik bez dostępu do indywidualnych odpowiedzi innych graczy.
 
-[Budowanie APK, testy i konfiguracja katalogu](docs/uruchomienie.md) · [Synchronizacja biblioteki](docs/biblioteka.md)
+[Architektura aplikacji i schemat Firestore](docs/architektura.md) · [Budowanie APK, testy i konfiguracja katalogu](docs/uruchomienie.md) · [Synchronizacja biblioteki](docs/biblioteka.md)
 
 ## Źródła danych
 

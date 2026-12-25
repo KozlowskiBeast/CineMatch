@@ -23,10 +23,10 @@ internal fun ChoiceRow(choice: Choice, change: (Choice) -> Unit) {
 }
 
 @Composable
-internal fun MatchOptions(vm: TogetherViewModel, choice: Choice, initial: MatchFilters): MatchFilters {
+internal fun matchOptions(vm: TogetherViewModel, choice: Choice, initial: MatchFilters): MatchFilters {
     val saved = vm.savedPlatforms()
     var useSaved by rememberSaveable { mutableStateOf(initial.platforms.isNotEmpty()) }
-    var selected by rememberSaveable(choice) { mutableStateOf(ArrayList(initial.genres)) }
+    var selected by rememberSaveable(choice) { mutableStateOf(initial.genres.toList()) }
     var genres by remember(choice) { mutableStateOf(emptyList<Genre>()) }
     var failed by remember(choice) { mutableStateOf(false) }
     val type = choice.type
@@ -51,11 +51,11 @@ internal fun MatchOptions(vm: TogetherViewModel, choice: Choice, initial: MatchF
     } else {
         Text(if (failed) "Nie udało się pobrać gatunków" else "Gatunki · wymagane wszystkie wybrane")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected.isEmpty(), { selected = arrayListOf() }, { Text("Dowolne") })
+            FilterChip(selected.isEmpty(), { selected = emptyList() }, { Text("Dowolne") })
             genres.forEach { genre ->
                 val on = genre.id in selected
                 FilterChip(on, {
-                    selected = ArrayList(if (on) selected - genre.id else selected + genre.id)
+                    selected = if (on) selected - genre.id else selected + genre.id
                 }, { Text(genre.name) })
             }
         }
@@ -82,7 +82,7 @@ internal fun Solo(vm: TogetherViewModel, back: () -> Unit, open: (Int, com.examp
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
                     Text("Filtry solo", style = MaterialTheme.typography.titleLarge)
                     ChoiceRow(choice) { choice = it }
-                    val filters = MatchOptions(vm, choice, MatchFilters(
+                    val filters = matchOptions(vm, choice, MatchFilters(
                         if (choice.type == current.type) current.genres else emptySet(), current.platforms
                     ))
                     Button({

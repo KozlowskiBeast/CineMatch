@@ -21,7 +21,7 @@ import com.example.myapplication.ui.viewmodel.SearchViewModel
 internal fun DiscoverySheet(vm: SearchViewModel, dismiss: () -> Unit) {
     val options by vm.platformOptions.collectAsState()
     val error by vm.platformError.collectAsState()
-    var ids by rememberSaveable { mutableStateOf(ArrayList(vm.platforms.value)) }
+    var ids by rememberSaveable { mutableStateOf(vm.platforms.value.toList()) }
     var mode by rememberSaveable { mutableStateOf(vm.discovery.value) }
     var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(vm) { vm.fetchPlatforms() }
@@ -53,7 +53,7 @@ internal fun DiscoverySheet(vm: SearchViewModel, dismiss: () -> Unit) {
                     val checked = id in ids
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .toggleable(checked, role = Role.Checkbox) {
-                            ids = ArrayList(if (it) ids + id else ids - id)
+                            ids = if (it) ids + id else ids - id
                         }, verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked, onCheckedChange = null)
                         Spacer(Modifier.width(12.dp))
@@ -62,7 +62,7 @@ internal fun DiscoverySheet(vm: SearchViewModel, dismiss: () -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton({ ids = arrayListOf(); mode = Discovery.POPULAR; query = "" }) { Text("Resetuj") }
+                TextButton({ ids = emptyList(); mode = Discovery.POPULAR; query = "" }) { Text("Resetuj") }
                 Button({ vm.personalize(ids.toSet(), mode); dismiss() }) {
                     Text(if (ids.isEmpty()) "Zastosuj" else "Zastosuj (${ids.size})")
                 }
