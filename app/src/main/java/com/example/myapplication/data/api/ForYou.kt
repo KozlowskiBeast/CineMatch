@@ -20,7 +20,7 @@ class ForYou @Inject constructor(
 ) {
     fun platforms() = library.discovery.value.ids
 
-    private data class Seed(val id: Int, val type: MediaType, val weight: Int, val reason: String) {
+    private data class Seed(val id: Int, val type: MediaType, val weight: Int, val time: Long, val reason: String) {
         val key get() = "${type.path}/$id"
     }
 
@@ -33,19 +33,32 @@ class ForYou @Inject constructor(
         val ratedKeys = watched.filter { it.userRating != null }.map { "${it.type.path}/${it.id}" }.toSet()
         val rejected = decisions.filter { it.matchType == "REJECT" }.map { "${it.type.path}/${it.id}" }.toSet()
         val excluded = watchedKeys + decisions.map { "${it.type.path}/${it.id}" }
+        val priority = compareByDescending<Seed> { it.weight }.thenByDescending { it.time }.thenBy { it.key }
         val rated = watched.mapNotNull {
             val rating = it.userRating ?: return@mapNotNull null
             if (rating < 7f || "${it.type.path}/${it.id}" in rejected) return@mapNotNull null
-            Seed(it.id, it.type, rating.toInt(), "Twoja ocena · ${it.title} ($rating/10)")
-        }.sortedByDescending { it.weight }
+            Seed(it.id, it.type, rating.toInt(), it.timestamp, "Twoja ocena · ${it.title} ($rating/10)")
+        }.sortedWith(priority)
         val liked = decisions.mapNotNull {
             val superLike = it.matchType == "SUPER_LIKE"
             if (!superLike && it.matchType != "LIKE") return@mapNotNull null
-            Seed(it.id, it.type, if (superLike) 9 else 6,
+            Seed(it.id, it.type, if (superLike) 12 else 6, it.timestamp,
                 (if (superLike) "Superpolubienie" else "Polubienie") + " · ${it.title}")
-        }.filterNot { it.key in ratedKeys }.sortedByDescending { it.weight }
+        }.filterNot { it.key in ratedKeys }.sortedWith(priority)
         // Reserve room for both sources even when there are many high ratings.
         val seeds = (rated.take(2) + liked.take(2) + rated + liked).distinctBy { it.key }.take(4)
+        // One negative example can lower a title's position, never exclude a whole genre.
+        val negative = async {
+            val lastReject = decisions.filter { it.matchType == "REJECT" }.maxByOrNull { it.timestamp }
+            if (lastReject == null || seeds.isEmpty()) return@async emptySet<String>()
+            try {
+                api.getRecommendationsForMovie(lastReject.id, lastReject.type.path).results.map { it.key }.toSet()
+            } catch (_: java.io.IOException) {
+                emptySet()
+            } catch (_: retrofit2.HttpException) {
+                emptySet()
+            }
+        }
         val sources = seeds.map { seed ->
             async {
                 val results = try {
@@ -64,11 +77,12 @@ class ForYou @Inject constructor(
         val today = todayInPoland()
         val candidates = sources.values.map { it.first().first }.filter { Browse().accepts(it, today) }
         fun reasons(movie: Movie) = sources.getValue(movie.key).map { it.second }
-        val ranked = rankSuggestions(candidates, last, recent) { movie ->
+        val similarToReject = negative.await()
+        val ranked = rankSuggestions(candidates, last, recent, similarToReject) { movie ->
             reasons(movie).sumOf { it.weight } + (if (favorite(movie) != null) 8 else 0)
         }
         val verified = mutableListOf<Movie>()
-        for (page in ranked.take(40).chunked(8)) {
+        for (page in spreadGenres(ranked.take(40)).chunked(8)) {
             val available = try {
                 catalog.verify(page, platforms)
             } catch (e: CancellationException) {

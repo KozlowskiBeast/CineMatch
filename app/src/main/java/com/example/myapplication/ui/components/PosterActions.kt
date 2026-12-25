@@ -25,6 +25,8 @@ internal fun Movie.posterItem() = WatchedMovieEntity(
     id, title, overview.orEmpty(), posterPath, voteAverage, releaseDate, type = type
 )
 
+internal val LocalPosterHost = staticCompositionLocalOf<SnackbarHostState?> { null }
+
 @HiltViewModel
 class PosterViewModel @Inject constructor(private val library: LibraryRepository) : ViewModel() {
     val saved = library.watchlist().map { rows -> rows.map { it.type to it.id }.toSet() }
@@ -32,18 +34,56 @@ class PosterViewModel @Inject constructor(private val library: LibraryRepository
     val watched = library.getWatchedMovies().map { rows -> rows.map { it.type to it.id }.toSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
-    fun mark(item: WatchedMovieEntity) {
+    fun change(item: WatchedMovieEntity, mark: Boolean, host: SnackbarHostState?) {
         viewModelScope.launch {
-            if ((item.type to item.id) !in watched.value)
-                library.markWatched(item.copy(timestamp = System.currentTimeMillis()))
-        }
-    }
+            val key = item.type to item.id
+            suspend fun queued() = library.watchlist().first().find { (it.type to it.id) == key }
+            suspend fun seen() = library.getWatchedMovies().first().find { (it.type to it.id) == key }
+            try {
+                val before = queued()
+                val time = System.currentTimeMillis()
+                val message = when {
+                    mark -> {
+                        if (seen() != null) return@launch
+                        library.markWatched(item.copy(timestamp = time))
+                        "Oznaczono jako obejrzane"
+                    }
+                    before != null -> {
+                        library.removeSaved(item.type, item.id)
+                        "Usunięto z listy do obejrzenia"
+                    }
+                    else -> {
+                        library.saveForLater(WatchlistEntity(item.type, item.id, item.title,
+                            item.posterPath, item.releaseDate?.take(4), time))
+                        "Dodano do obejrzenia"
+                    }
+                }
+                if (host == null) return@launch
+                host.currentSnackbarData?.dismiss()
+                if (host.showSnackbar(message, "Cofnij", duration = SnackbarDuration.Short) !=
+                    SnackbarResult.ActionPerformed) return@launch
 
-    fun bookmark(item: WatchedMovieEntity, remove: Boolean) {
-        viewModelScope.launch {
-            if (remove) library.removeSaved(item.type, item.id)
-            else library.saveForLater(WatchlistEntity(item.type, item.id, item.title,
-                item.posterPath, item.releaseDate?.take(4)))
+                val current = queued()
+                if (mark) {
+                    val watchedItem = seen()
+                    if (watchedItem?.timestamp != time || watchedItem.userRating != null || current != null) {
+                        host.showSnackbar("Film został już zmieniony. Sprawdź bibliotekę.")
+                        return@launch
+                    }
+                    library.deleteWatchedMovie(watchedItem)
+                    if (before != null) library.saveForLater(before)
+                } else if (before == null && current?.addedAt == time) {
+                    library.removeSaved(item.type, item.id)
+                } else if (before != null && current == null && seen() == null) {
+                    library.saveForLater(before)
+                } else {
+                    host.showSnackbar("Film został już zmieniony. Sprawdź bibliotekę.")
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                host?.showSnackbar("Nie udało się zmienić filmu. Sprawdź bibliotekę.")
+            }
         }
     }
 }
@@ -53,7 +93,9 @@ internal fun PosterActions(item: WatchedMovieEntity, modifier: Modifier, vm: Pos
     val key = item.type to item.id
     val saved = key in vm.saved.collectAsState().value
     val watched = key in vm.watched.collectAsState().value
-    PosterButtons(item.title, saved, watched, { vm.mark(item) }, { vm.bookmark(item, saved) }, modifier)
+    val host = LocalPosterHost.current
+    PosterButtons(item.title, saved, watched, { vm.change(item, true, host) },
+        { vm.change(item, false, host) }, modifier)
 }
 
 @Composable

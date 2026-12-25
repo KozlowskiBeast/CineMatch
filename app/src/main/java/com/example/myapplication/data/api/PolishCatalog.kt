@@ -230,8 +230,9 @@ class PolishCatalog @Inject constructor(
             request.discovery != Discovery.POPULAR -> request.discovery.orderTitles(pool)
             else -> prioritize(pool, recent, last, cinemaLimit = maxOf(1, size / 5))
         }
-        val items = sorted.take(size)
+        val ordered = if (shelf == Shelf.ROOM) spreadGenres(sorted) else sorted
+        val items = ordered.take(size)
         if (!search) rotation.remember(shelf, items)
-        return CatalogBatch(items, pages, sorted.drop(size))
+        return CatalogBatch(items, pages, ordered.drop(size))
     }
 }

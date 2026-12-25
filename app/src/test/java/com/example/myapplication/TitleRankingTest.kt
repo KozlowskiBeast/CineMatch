@@ -9,6 +9,18 @@ class TitleRankingTest {
     private val a = Movie(5, "Tytuł", "Opis", "/a", 9.0, "2020-03-05", genreIds = listOf(12))
     private val b = a.copy(id = 6, voteAverage = 7.0, releaseDate = "2024-05-01")
 
+    @Test fun negativeSignalLowersPriorityWithoutRemovingTitle() {
+        val result = rankSuggestions(listOf(a,b), emptySet(), emptySet(), setOf(a.key)) { 8 }
+        assertEquals(listOf(b,a), result)
+    }
+
+    @Test fun breaksLongGenreRunsWithoutDroppingTitles() {
+        val c = a.copy(id = 7)
+        val d = a.copy(id = 8, genreIds = listOf(18))
+        assertEquals(listOf(a,b,d,c), spreadGenres(listOf(a,b,c,d)))
+        assertEquals(listOf(a,b,c), spreadGenres(listOf(a,b,c)))
+    }
+
     @Test fun keepsTypeWhenDeduplicating() {
         val series = a.copy(seriesName = "Serial")
         assertEquals(listOf(a, series, b), Discovery.TOP.orderTitles(listOf(b, a, series, a)))

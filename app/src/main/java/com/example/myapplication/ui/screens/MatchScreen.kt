@@ -83,7 +83,7 @@ fun MatchScreen(
         )
 
         Text(
-            "W lewo odrzucasz, w prawo lubisz. Dotknij karty, by zobaczyć szczegóły.",
+            "← Odrzuć    → Polub    ↑ Superpolubienie\n★ liczy się jak dwa polubienia w rekomendacjach. Limit: 3.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 12.dp)
@@ -260,7 +260,7 @@ fun SwipeableMovieCard(
                     onClick = { swipeUp { onSuperLike() } },
                     containerColor = Color(0xFF315ABA) // Niebieski dla super like
                 ) {
-                    Icon(imageVector = Icons.Default.Star, contentDescription = "Super Like", tint = Color.White)
+                    Icon(imageVector = Icons.Default.Star, contentDescription = "Superpolubienie", tint = Color.White)
                 }
 
                 FloatingActionButton(

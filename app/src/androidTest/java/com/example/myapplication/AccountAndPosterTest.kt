@@ -51,7 +51,17 @@ class AccountAndPosterTest {
                     PosterViewModel(library) as T
             })[PosterViewModel::class.java]
             val item = WatchedMovieEntity(5, "Kontakt", "", null, 8.0, "1997")
-            ui.setContent { PosterActions(item, Modifier, vm) }
+            val host = androidx.compose.material3.SnackbarHostState()
+            ui.setContent {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.example.myapplication.ui.components.LocalPosterHost provides host
+                ) {
+                    androidx.compose.foundation.layout.Column {
+                        PosterActions(item, Modifier, vm)
+                        androidx.compose.material3.SnackbarHost(host)
+                    }
+                }
+            }
             ui.onNodeWithContentDescription("Dodaj do obejrzenia – Kontakt").performClick()
             ui.waitUntil(10000) { vm.saved.value.isNotEmpty() }
             ui.onNodeWithContentDescription("Usuń z listy do obejrzenia – Kontakt").assertExists()
@@ -62,6 +72,10 @@ class AccountAndPosterTest {
                 assertTrue(library.watchlist().first().isEmpty())
                 assertEquals(5, library.getWatchedMovies().first().single().id)
             }
+            ui.waitUntil(10000) { host.currentSnackbarData?.visuals?.message == "Oznaczono jako obejrzane" }
+            ui.onNodeWithText("Cofnij").performClick()
+            ui.waitUntil(10000) { vm.saved.value.isNotEmpty() && vm.watched.value.isEmpty() }
+            runBlocking { assertEquals(5, library.watchlist().first().single().id) }
         } finally {
             ui.runOnIdle { store.clear() }
             db.close()

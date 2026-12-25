@@ -82,6 +82,8 @@ fun SearchScreen(
     refreshRequested: Boolean = false,
     onRefreshHandled: () -> Unit = {}
 ) {
+    val tips = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("discover_tips", 0)
+    var showTip by remember { mutableStateOf(!tips.getBoolean("intro", false)) }
     val grid = rememberLazyGridState()
     val focus = LocalFocusManager.current
     LaunchedEffect(refreshRequested) {
@@ -232,6 +234,25 @@ fun SearchScreen(
                         contentPadding = PaddingValues(8.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
+                        if (showTip && searchQuery.isBlank() && activeFilterCount == 0) {
+                            item(key = "intro", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                                androidx.compose.material3.Surface(
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    modifier = Modifier.padding(4.dp)
+                                ) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text("Pierwszy seans", style = MaterialTheme.typography.titleMedium)
+                                        Text("Oko oznacza obejrzany film, a zakładka zapisuje go na później. W Match możesz wybrać film ze znajomymi.",
+                                            style = MaterialTheme.typography.bodyMedium)
+                                        TextButton(onClick = {
+                                            showTip = false
+                                            tips.edit().putBoolean("intro", true).apply()
+                                        }) { Text("Rozumiem") }
+                                    }
+                                }
+                            }
+                        }
                         items(movies, key = { it.key }) { movie ->
                             MovieCard(
                                 title = movie.title,

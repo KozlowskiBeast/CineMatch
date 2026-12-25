@@ -58,13 +58,19 @@ fun AppNavigation(settings: com.example.myapplication.ui.viewmodel.SettingsViewM
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 720.dp && maxHeight >= 420.dp
             val show = currentRoute?.startsWith("detail") != true
+            val posterHost = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
             Scaffold(
+                snackbarHost = { androidx.compose.material3.SnackbarHost(posterHost) },
                 bottomBar = { if (show && !wide) Destinations(navController, false) }
             ) { padding ->
                 Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                     if (show && wide) Destinations(navController, true)
                     Box(Modifier.weight(1f)) {
-                        NavHostContainer(navController, PaddingValues(0.dp), settings)
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            com.example.myapplication.ui.components.LocalPosterHost provides posterHost
+                        ) {
+                            NavHostContainer(navController, PaddingValues(0.dp), settings)
+                        }
                     }
                 }
             }
