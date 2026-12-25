@@ -52,7 +52,7 @@ Skrypt sprawdza podpis i pokazuje wersję aplikacji, identyfikator pakietu oraz 
 
 ## Wersja dla testerów i wydanie
 
-Wersja 2.0 ma kod 3. Wersja 1.1 miała kod 2. Żeby zaktualizować wcześniejsze APK bez utraty danych, użyj tego samego identyfikatora i certyfikatu co wcześniej. Jeśli Android odrzuca aktualizację, porównaj te wartości w obu plikach przed odinstalowaniem aplikacji. Odinstalowanie usuwa lokalne dane gościa.
+Wersja 2.0.1 ma kod 4. Poprzednie wydania to 2.0 (3) i 1.1 (2). Żeby zaktualizować wcześniejsze APK bez utraty danych, użyj tego samego identyfikatora i certyfikatu co wcześniej. Jeśli Android odrzuca aktualizację, porównaj te wartości w obu plikach przed odinstalowaniem aplikacji. Odinstalowanie usuwa lokalne dane gościa.
 
 Wariant release ma wyłączone debugowanie. Poniższe polecenie buduje niepodpisane pliki do kontroli kompilacji.
 
@@ -73,3 +73,23 @@ Dla podpisanego APK podaj oczekiwany identyfikator i odcisk SHA-256 z zaufanego 
 Skrypt odrzuca też przykładowy identyfikator, podpis Android Debug i włączone debugowanie. Sprawdza APK, nie sprawdza pakietów AAB.
 
 Przed przekazaniem wydania sprawdź na dwóch kontach testowych logowanie Google, zapis filmu po odzyskaniu sieci, zaproszenie znajomego i wynik wspólnej rundy. Po wdrożeniu Workera sprawdź też, czy blokada uniemożliwia wejście kodem do pokoju.
+
+## Wyniki dla CineMatch 2.0.1
+
+Wersja debug dla testerów ma kod 4. Instalacja jako aktualizacja na emulatorze Androida 17 i uruchomienie po zatrzymaniu procesu zakończyły się powodzeniem.
+
+| Zakres | Wynik |
+| --- | --- |
+| Testy jednostkowe Kotlin | 49/49 |
+| Worker i lokalny emulator Firestore | 25/25 |
+| Android, w tym polski katalog, runda lokalna i pokój z dwiema sesjami Firebase | 15/15 |
+| Synchronizacja z klientem REST na komputerze | 2/2 scenariusze |
+| Android Lint | 0 błędów, 37 ostrzeżeń |
+
+W pierwszej próbie odłączyłem internet po rozpoczęciu zapisu, w drugiej przed zapisem. Drugi klient zmieniał ocenę filmu. Po powrocie sieci oba klienty zachowały ocenę i reakcję. Próby objęły też cofnięcie oznaczenia filmu jako obejrzanego i ochronę nowszej oceny. Test nie obejmował dwóch fizycznych telefonów.
+
+Sumę SHA-256 pliku CineMatch-2.0.1.apk można porównać z wynikiem polecenia Get-FileHash.
+
+```text
+18460A99295C7000F144C915A3AD4D85D089D4C149F143968F51D3C35A3F9AAC
+```

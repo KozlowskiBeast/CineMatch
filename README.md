@@ -12,6 +12,10 @@ Na jednym telefonie może grać od 2 do 8 osób. W trybie online do pokoju doł�
 
 Gdy jedna osoba chce komedię, a druga kryminał, zaznaczcie oba gatunki i włączcie „Wystarczy jeden z gatunków”. Bez tej opcji każdy tytuł musi pasować do obu gatunków.
 
+## Instalacja na telefonie
+
+Jeżeli masz plik **CineMatch-2.0.1.apk**, otwórz go na telefonie z Androidem 7.0 lub nowszym. Przy aktualizacji z poprzedniej wersji wybierz „Aktualizuj”. Biblioteka gościa jest zapisana na urządzeniu, więc przed odinstalowaniem aplikacji warto zaimportować ją na konto.
+
 ## Uruchomienie w Android Studio
 
 1. Otwórz główny katalog projektu i poczekaj na synchronizację Gradle. Do kompilacji potrzebny jest Android SDK 35.
@@ -27,6 +31,10 @@ Bieżący katalog wymaga internetu. Aplikacja korzysta z serwera wskazanego w `C
 W zakładce **Odkrywaj** można filtrować tytuły według gatunku, roku, oceny i dostępności na platformach VOD w Polsce. Zakładka na plakacie dodaje tytuł do listy „Do obejrzenia”. Ikona oka przenosi go do obejrzanych. Po pomyłce można wybrać **Cofnij**. Polubienia zapisują się osobno.
 
 Sekcja **Dla Ciebie** korzysta z maksymalnie czterech polubionych lub wysoko ocenionych tytułów (od 7/10). Aplikacja pobiera podobne filmy z TMDB i wyżej umieszcza te, które powtarzają się w kilku zestawach propozycji lub pasują do ulubionych gatunków. Superpolubienie ma na początku dwa razy większą wagę niż zwykłe polubienie. Można wykorzystać trzy dziennie. Licznik odnawia się o północy czasu polskiego. Filmy podobne do trzech ostatnio odrzuconych dostają mniej punktów. Na karcie widać powód polecenia.
+
+## Odkrywaj
+
+<img src="docs/ekrany/odkrywaj.png" width="290" alt="Ekran Odkrywaj z filtrami, podpowiedzią dla nowych osób i skrótami na plakatach">
 
 ## Pierwsze szkice
 
