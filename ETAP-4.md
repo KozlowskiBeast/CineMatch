@@ -11,7 +11,7 @@
 
 Każdy uczestnik potrzebuje innego konta lub odrębnej sesji gościa. Na pierwszym urządzeniu wejdź w **Match → Pokoje i znajomi → Utwórz pokój online**. Wybierz liczbę kart, próg i filtry. Na drugim urządzeniu użyj **Dołącz z kodem** i wpisz sześć cyfr. Gospodarz uruchamia głosowanie, gdy wszyscy dołączą. Po zakończeniu może rozpocząć następną rundę w tym samym pokoju.
 
-Aby zaprosić znajomego, wymieńcie się ośmioznakowym ID, zaakceptujcie zaproszenie i skorzystajcie z przycisku w poczekalni. Polecenia tytułów są dostępne z ekranu szczegółów. Odbiorca otwiera skrzynkę w aplikacji. Status online oznacza aktywność w ciągu ostatnich dwóch minut.
+Aby zaprosić znajomego, wymieńcie się ośmioznakowym ID, zaakceptujcie zaproszenie i skorzystajcie z przycisku w poczekalni. Polecenia tytułów są dostępne z ekranu szczegółów. Odbiorca otwiera skrzynkę w aplikacji. Status online jest widoczny przez około cztery minuty od ostatniej aktualizacji. Tekst o dwóch minutach w widoku znajomych w wersji 2.0.1 jest nieaktualny.
 
 ## Dane i ograniczenia
 
@@ -19,4 +19,4 @@ Aby zaprosić znajomego, wymieńcie się ośmioznakowym ID, zaakceptujcie zapros
 - `profiles`, `friendCodes`, `links`, `presence` i podkolekcja `inbox` obsługują kontakty i zaproszenia.
 - Wynik może pozwolić na odgadnięcie decyzji, zwłaszcza dla dwóch uczestników. Nie używaj tej funkcji do poufnych głosowań.
 - Przed instalacją wersji z synchronizacją porównaj i wdróż reguły Firestore dla users/{uid}. Szczegóły w [opisie biblioteki](docs/biblioteka.md).
-- Przed szerszym udostępnieniem przejrzyj [raport](docs/audyt-firebase.json). Testy emulatora dotyczą lokalnego pliku reguł, nie dowodzą zgodności konfiguracji wdrożonej w chmurze.
+- Przed szerszym udostępnieniem sprawdź [aktualny model danych](docs/architektura.md) i [procedurę wdrożenia](docs/prywatnosc.md). [Raport historyczny](docs/audyt-firebase.json) opisuje wcześniejszy prototyp. Testy emulatora dotyczą lokalnego pliku reguł, nie dowodzą zgodności konfiguracji wdrożonej w chmurze.

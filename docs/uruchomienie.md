@@ -14,7 +14,7 @@ Dla emulatora testowego użyj `.\gradlew.bat :app:connectedDebugAndroidTest`. Wy
 
 ## Własny serwer katalogu
 
-Nie dodawaj do Git lokalnych ustawień, kluczy podpisu, konfiguracji Firebase ani APK. Klucz TMDB v3 zapisuj jako sekret `TMDB_API_KEY` w Cloudflare Workers. Aby uruchomić własny katalog, w folderze `worker` wykonaj `npm ci`, `npm test`, `npx wrangler login`, `npx wrangler deploy` oraz `npx wrangler secret put TMDB_API_KEY`. Wklej klucz w interaktywnym polu. Ustaw adres HTTPS serwera zakończony ukośnikiem w `CATALOG_URL`. Katalog jest publiczny i ogranicza liczbę żądań na adres IP. [Raport Firebase](audyt-firebase.json) opisuje ograniczenia prototypu.
+Nie dodawaj do Git lokalnych ustawień, kluczy podpisu, konfiguracji Firebase ani APK. Klucz TMDB v3 zapisuj jako sekret `TMDB_API_KEY` w Cloudflare Workers. Aby uruchomić własny katalog, w folderze `worker` wykonaj `npm ci`, `npm test`, `npx wrangler login`, `npx wrangler deploy` oraz `npx wrangler secret put TMDB_API_KEY`. Wklej klucz w interaktywnym polu. Ustaw adres HTTPS serwera zakończony ukośnikiem w `CATALOG_URL`. Katalog jest publiczny i ogranicza liczbę żądań na adres IP. [Archiwalny raport Firebase](audyt-firebase.json) dotyczy prototypu sprzed wydzielenia głosów. Bieżący model opisano w [architekturze](architektura.md).
 
 ## Biblioteka
 

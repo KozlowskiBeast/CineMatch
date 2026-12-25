@@ -1,4 +1,7 @@
 {
+  "status": "archiwalny",
+  "sourceCommit": "0108d35",
+  "scope": "Prototyp sprzed rozdzielenia głosów i widoku pokoju. Ocena dotyczy wyłącznie badanej wtedy wersji. W 2.0.1 Worker przechowuje głosy w roomSecrets i udostępnia uczestnikom stan privateRooms. Konfiguracja zawiera harmonogram czyszczenia. Patrz docs/architektura.md i docs/prywatnosc.md.",
   "score": 3,
   "summary": "Przegląd lokalnych reguł Firestore. Emulator potwierdził uprawnienia do profilu, wysyłania poleceń, dołączania, oddawania głosów i ponawiania rund. Wdrożenie produkcyjne nie było weryfikowane.",
   "findings": [

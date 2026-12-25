@@ -22,6 +22,12 @@ flowchart LR
 
 Po dotknięciu oka na plakacie aplikacja oznacza film jako obejrzany i usuwa go z kolejki. Jeśli użytkownik wybierze „Cofnij”, aplikacja sprawdza, czy od tego czasu wpis się zmienił. Jeżeli film był wcześniej w kolejce, przywraca zakładkę z pierwotną datą.
 
+## Zapis, import i historia
+
+Biblioteka gościa korzysta z Room. SharedPreferences przechowują m.in. historię dopasowań gościa oraz lokalną listę ostatnio proponowanych tytułów. Import do stałego konta uzupełnia brakujące pola, zachowuje lokalny oryginał i respektuje jawne usunięcie wartości przez zapis null. Przy synchronizacji równoczesnych zmian tego samego pola rozstrzyga kolejność zapisów w Firestore.
+
+Historia pomija rundy demonstracyjne i wyniki bez dopasowań. W widoku pojawia się do 30 najnowszych wpisów. W chmurze jest to limit odczytu listy.
+
 ## Dokumenty w Firestore
 
 ```mermaid

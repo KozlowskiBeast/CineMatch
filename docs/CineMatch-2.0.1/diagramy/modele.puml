@@ -86,6 +86,8 @@ T ..> A
 R ..> D
 R ..> M
 A ..> M
+R ..> T : MatchRecord
+A ..> R : LibraryRepository
 @enduml
 @startuml d3
 !pragma layout smetana
@@ -180,4 +182,139 @@ else (nie)
 :Pokaż brak dopasowań;
 endif
 stop
+@enduml
+@startuml d7
+!pragma layout smetana
+skinparam dpi 160
+skinparam defaultFontName Segoe UI
+skinparam shadowing false
+skinparam ArrowColor #972A54
+skinparam defaultFontColor #16182B
+node "Telefon z Androidem" {
+ artifact "CineMatch.apk" as A
+ database "Room / SQLite" as L
+ artifact "SharedPreferences" as S
+}
+cloud "Cloudflare Workers" {
+ component "Katalog" as K
+ component "Pokoje i konta" as P
+}
+cloud Firebase {
+ component Authentication as F
+ database Firestore as D
+}
+cloud TMDB as M
+A --> L
+A --> S
+A --> K : HTTPS
+A --> F : SDK
+A --> D : SDK
+A --> P : HTTPS
+K --> M : API
+P --> D : REST
+@enduml
+@startuml d8
+!pragma layout smetana
+skinparam dpi 160
+skinparam defaultFontName Segoe UI
+skinparam shadowing false
+skinparam ArrowColor #972A54
+skinparam defaultFontColor #16182B
+[*] --> Poczekalnia : utworzenie
+Poczekalnia --> Poczekalnia : dołączenie
+Poczekalnia --> Glosowanie : start [min. 2 osoby]
+state "Głosowanie" as Glosowanie
+Glosowanie --> Glosowanie : kolejny głos
+Glosowanie --> Wynik : wszyscy zakończyli [min. 2]
+Wynik --> Glosowanie : kolejna runda
+Poczekalnia --> Koniec
+Glosowanie --> Koniec
+Wynik --> Koniec
+state "Pokój niedostępny" as Koniec
+Koniec --> [*]
+@enduml
+@startuml d9
+!pragma layout smetana
+skinparam dpi 160
+skinparam defaultFontName Segoe UI
+skinparam shadowing false
+skinparam ArrowColor #972A54
+skinparam defaultFontColor #16182B
+participant "Telefon A" as A
+participant "SDK Firestore A" as S
+database "Cloud Firestore" as D
+participant "Klient B" as B
+A -> S : zapisz reakcję
+S --> A : lokalny stan oczekujący
+alt przerwa w połączeniu
+B -> D : zapisz ocenę
+D --> B : potwierdzenie
+S -> D : wyślij reakcję po powrocie sieci
+else połączenie dostępne
+S -> D : wyślij reakcję
+end
+D --> S : stan po zapisie
+S --> A : potwierdzenie synchronizacji
+D --> B : aktualizacja dokumentu
+@enduml
+@startuml d10
+!pragma layout smetana
+skinparam dpi 160
+skinparam defaultFontName Segoe UI
+skinparam shadowing false
+skinparam ArrowColor #972A54
+skinparam defaultFontColor #16182B
+actor Gracz as G
+participant Online as A
+participant Worker as W
+database roomSecrets as S
+database privateRooms as P
+G -> A : wybór
+A -> W : vote + token, numer rundy i indeks
+W -> S : pobierz stan
+alt niedozwolony głos
+W --> A : odmowa zapisu
+else głos przyjęty
+W -> W : sprawdź komplet odpowiedzi
+opt ostatni głos
+W -> W : oblicz wynik i wyczyść głosy
+end
+group wspólny zapis
+W -> S : nowy stan prywatny
+W -> P : postęp i ewentualny wynik
+end
+P --> A : aktualizacja widoku
+A --> G : następna karta, oczekiwanie lub wynik
+end
+@enduml
+@startuml d11
+!pragma layout smetana
+skinparam dpi 160
+skinparam defaultFontName Segoe UI
+skinparam shadowing false
+skinparam ArrowColor #972A54
+skinparam defaultFontColor #16182B
+left to right direction
+actor "Użytkownik" as U
+actor "Właściciel konta" as A
+rectangle CineMatch {
+usecase "UC11 Uzyskaj polecenia" as R
+usecase "UC12 Utwórz konto" as N
+usecase "UC13 Zaloguj się" as L
+usecase "UC14 Przenieś dane gościa" as I
+usecase "UC15 Otwórz bibliotekę na drugim urządzeniu" as S
+usecase "UC16 Dodaj znajomego" as F
+usecase "UC17 Zablokuj kontakt" as B
+usecase "UC18 Poleć tytuł" as P
+usecase "UC19 Usuń konto" as D
+}
+U --> R
+U --> N
+U --> L
+A --> I
+A --> S
+A --> F
+A --> B
+A --> P
+A --> D
 @enduml
