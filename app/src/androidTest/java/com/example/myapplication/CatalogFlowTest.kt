@@ -11,6 +11,9 @@ import com.example.myapplication.data.repository.LibraryRepository
 import com.example.myapplication.di.NetworkModule
 import com.google.gson.Gson
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -36,13 +39,19 @@ class CatalogFlowTest {
         } finally { db.close() }
     }
 
-    private fun fixture(failSupplement: Boolean = false) = OkHttpClient.Builder().addInterceptor { chain ->
+    private fun fixture(failSupplement: Boolean = false, longList: Boolean = false) = OkHttpClient.Builder().addInterceptor { chain ->
         val url = chain.request().url
         val path = url.encodedPath
         val data: Any = when {
+            path == "/movie/now_playing" -> {
+                val page = requireNotNull(url.queryParameter("page")).toInt()
+                MovieResponse(listOf(film.copy(id = 100 + page)), 500)
+            }
+            longList && path.endsWith("/recommendations") ->
+                MovieResponse((100..119).map { film.copy(id = it) })
             path.endsWith("/watch/providers") -> {
                 val id = path.split('/')[2].toInt()
-                val provider = WatchProvider(if (id == 8) 2 else 1, "VOD", null)
+                val provider = WatchProvider(if (id == 8 || (longList && id < 116)) 2 else 1, "VOD", null)
                 WatchProviderResponse(id, mapOf("PL" to WatchProviderCountryResult(null, listOf(provider), null, null)))
             }
             path.startsWith("/search/") -> if (url.queryParameter("page") == "1") {
@@ -57,6 +66,25 @@ class CatalogFlowTest {
         Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
             .body(Gson().toJson(data).toResponseBody("application/json".toMediaType())).build()
     }.build()
+
+    @Test fun simultaneousProviderRequestsUseOneCallPerMediaType() {
+        val count = java.util.concurrent.atomic.AtomicInteger()
+        val builder = fixture().newBuilder()
+        builder.interceptors().add(0, Interceptor { chain ->
+            count.incrementAndGet()
+            chain.proceed(chain.request())
+        })
+        scenario(builder.build()) { _, catalog, _ ->
+            val results = coroutineScope {
+                List(12) { async { catalog.providers(MediaType.MOVIE, 5) } }.awaitAll()
+            }
+            assertTrue(results.all { it.isNotEmpty() })
+            assertEquals(1, count.get())
+            catalog.providers(MediaType.TV, 5)
+            catalog.providers(MediaType.MOVIE, 5)
+            assertEquals(2, count.get())
+        }
+    }
 
     @Test fun filtersAcrossPagesAndExplicitSearch() = scenario(fixture()) { library, catalog, _ ->
         library.insertMatchedMovie(decision(5, "REJECT"))
@@ -76,6 +104,36 @@ class CatalogFlowTest {
         assertEquals(listOf(5), result.map { it.movie.id })
         assertTrue(result.single().reason.contains("Science fiction"))
         assertTrue(result.single().reason.contains("Oceniony"))
+    }
+
+    @Test fun cinemaLoadsOnlyRequestedPages() {
+        val pages = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val builder = fixture().newBuilder()
+        builder.interceptors().add(0, Interceptor { chain ->
+            pages.add(chain.request().url.queryParameter("page").orEmpty())
+            chain.proceed(chain.request())
+        })
+        scenario(builder.build()) { _, catalog, _ ->
+            val request = Browse(type = MediaType.MOVIE, current = true)
+            val first = catalog.load(request, Shelf.DISCOVER)
+            assertEquals(listOf("1"), pages)
+            assertEquals(101, first.items.single().id)
+            assertTrue(first.items.single().inCinema)
+            val next = catalog.load(request, Shelf.DISCOVER, first.items, first)
+            assertEquals(102, next.items.single().id)
+            catalog.load(request, Shelf.DISCOVER)
+            assertEquals(listOf("1", "2"), pages)
+        }
+    }
+
+    @Test fun findsPersonalizedTitlesBeyondFirstSixteen() = scenario(fixture(true, true)) { library, _, forYou ->
+        library.discovery.value = DiscoveryPrefs(setOf(1))
+        library.insertMatchedMovie(decision(5, "SUPER_LIKE"))
+        val results = forYou.load(emptyList())
+        assertEquals(setOf(116, 117, 118, 119), results.map { it.movie.id }.toSet())
+        assertTrue(results.all { it.reason.contains("Superpolubienie") })
+        library.markWatched(WatchedMovieEntity(116, "Kontakt", "", null, 8.0, null))
+        assertFalse(forYou.load(results.map { it.movie }).any { it.movie.id == 116 })
     }
 
     @Test fun livePolishCatalog() {

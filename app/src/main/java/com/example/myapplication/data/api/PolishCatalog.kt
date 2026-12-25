@@ -65,38 +65,50 @@ class PolishCatalog @Inject constructor(
     private val rotation: Rotation
 ) {
     private val cinemaLock = Mutex()
-    private var cinemas = emptyList<Movie>()
+    private val cinemaPages = mutableMapOf<Int, com.example.myapplication.data.model.MovieResponse>()
     private var cinemaUntil = 0L
     private val slots = Semaphore(4)
+    private val providerLocks = Array(64) { Mutex() }
     private data class Cached(val until: Long, val providers: List<WatchProvider>)
     private val cache = LinkedHashMap<String, Cached>()
 
-    suspend fun providers(type: MediaType, id: Int): List<WatchProvider> = slots.withPermit {
+    private fun cachedProviders(key: String) = synchronized(cache) {
+        cache[key]?.takeIf { it.until > System.currentTimeMillis() }?.providers
+    }
+
+    suspend fun providers(type: MediaType, id: Int): List<WatchProvider> {
         val key = "${type.path}/$id"
-        val hit = synchronized(cache) { cache[key] }
-        if (hit != null && hit.until > System.currentTimeMillis()) return@withPermit hit.providers
-        val providers = api.getWatchProviders(id, type.path).results?.get("PL")?.providers().orEmpty()
-        synchronized(cache) {
-            cache[key] = Cached(System.currentTimeMillis() + 30 * 60_000L, providers)
-            if (cache.size > 500) cache.remove(cache.keys.first())
+        cachedProviders(key)?.let { return it }
+        // A bounded set of locks keeps duplicate requests out of the network queue.
+        return providerLocks[key.hashCode() and 63].withLock {
+            cachedProviders(key) ?: slots.withPermit {
+                val providers = api.getWatchProviders(id, type.path).results?.get("PL")?.providers().orEmpty()
+                synchronized(cache) {
+                    cache[key] = Cached(System.currentTimeMillis() + 30 * 60_000L, providers)
+                    if (cache.size > 500) cache.remove(cache.keys.first())
+                }
+                providers
+            }
         }
-        providers
     }
 
-    private suspend fun cinema(): List<Movie> = cinemaLock.withLock {
-        if (System.currentTimeMillis() < cinemaUntil) return@withLock cinemas
-        val first = api.getNowPlayingMovies()
-        val all = first.results.toMutableList()
-        for (page in 2..first.totalPages.coerceAtMost(500)) {
-            all += api.getNowPlayingMovies(page = page).results
+    private suspend fun cinemaPage(page: Int) = cinemaLock.withLock {
+        if (System.currentTimeMillis() >= cinemaUntil) {
+            cinemaPages.clear()
+            cinemaUntil = System.currentTimeMillis() + 30 * 60_000L
         }
-        cinemas = all.distinctBy { it.key }.map { it.copy(inCinema = true) }
-        cinemaUntil = System.currentTimeMillis() + 30 * 60_000L
-        cinemas
+        cinemaPages[page] ?: api.getNowPlayingMovies(page = page).let { response ->
+            response.copy(results = response.results.map { it.copy(inCinema = true) })
+                .also { cinemaPages[page] = it }
+        }
     }
 
-    private suspend fun optionalCinema() = try {
-        cinema()
+    private suspend fun optionalCinema(firstOnly: Boolean = false): List<Movie> = try {
+        val first = cinemaPage(1)
+        if (firstOnly) first.results else buildList {
+            addAll(first.results)
+            for (page in 2..first.totalPages.coerceAtMost(500)) addAll(cinemaPage(page).results)
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (_: java.io.IOException) {
@@ -179,11 +191,10 @@ class PolishCatalog @Inject constructor(
         val pages = cursor?.pages?.toMutableList() ?: mutableListOf(1)
         val onlyCinema = !search && request.current && request.type == MediaType.MOVIE
         if (cursor == null && !search && request.type != MediaType.TV &&
-            (onlyCinema || (request.platforms.isEmpty() && request.discovery == Discovery.POPULAR))) {
-            val playing = if (onlyCinema) cinema() else optionalCinema()
+            !onlyCinema && request.platforms.isEmpty() && request.discovery == Discovery.POPULAR) {
+            val playing = optionalCinema(firstOnly = true)
             val eligible = playing.filter { request.accepts(it, today) && it.key !in skip }
-            pool += if (request.platforms.isEmpty()) eligible else verify(eligible, request.platforms)
-            if (onlyCinema) pages.clear()
+            pool += eligible
         }
         var attempts = 0
         while (pages.isNotEmpty() && attempts < 4) {
@@ -197,6 +208,7 @@ class PolishCatalog @Inject constructor(
             attempts++
             val response = when {
                 search -> catalogPage(request.type) { api.searchMovies(it.path, request.query, page = page) }
+                onlyCinema -> cinemaPage(page)
                 request.current -> api.onTheAir(page)
                 else -> vod(request, page, today)
             }
@@ -205,7 +217,11 @@ class PolishCatalog @Inject constructor(
                 pages += if (search || request.current || request.discovery != Discovery.POPULAR) rest else rest.chunked(40).flatMap { it.shuffled() }
             }
             val valid = response.results.filter { it.key !in skip && request.accepts(it, today) }
-            pool += if (search || request.current) verify(valid, request.platforms) else valid
+            pool += when {
+                onlyCinema && request.platforms.isEmpty() -> valid
+                search || request.current -> verify(valid, request.platforms)
+                else -> valid
+            }
             if ((search || request.current) && pool.isNotEmpty()) break
         }
         val sorted = when {

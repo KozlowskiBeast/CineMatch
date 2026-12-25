@@ -20,6 +20,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -90,7 +94,7 @@ class SearchViewModel @Inject constructor(
     val genres: StateFlow<List<Genre>> = _genres.asStateFlow()
 
     private val _movies = MutableStateFlow<List<Movie>>(emptyList())
-    val movies: StateFlow<List<Movie>> = _movies.asStateFlow()
+
 
     private val _selectedGenreIds = MutableStateFlow<Set<Int>>(emptySet())
     val selectedGenreIds: StateFlow<Set<Int>> = _selectedGenreIds.asStateFlow()
@@ -103,6 +107,16 @@ class SearchViewModel @Inject constructor(
     val ratingRange: StateFlow<ClosedFloatingPointRange<Float>> = _ratingRange.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
+    private val hidden = combine(library.getWatchedMovies(), library.getMatchedMovies()) { watched, decisions ->
+        buildSet {
+            watched.forEach { add("${it.type.path}/${it.id}") }
+            decisions.filter { it.matchType == "REJECT" }.forEach { add("${it.type.path}/${it.id}") }
+        }
+    }.distinctUntilChanged()
+    val movies = combine(_movies, _searchQuery, hidden) { items, query, excluded ->
+        if (query.isBlank()) items.filterNot { it.key in excluded } else items
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
 

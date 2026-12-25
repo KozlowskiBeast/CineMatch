@@ -67,7 +67,19 @@ class ForYou @Inject constructor(
         val ranked = rankSuggestions(candidates, last, recent) { movie ->
             reasons(movie).sumOf { it.weight } + (if (favorite(movie) != null) 8 else 0)
         }
-        val verified = catalog.verify(ranked.take(16), platforms)
+        val verified = mutableListOf<Movie>()
+        for (page in ranked.take(40).chunked(8)) {
+            val available = try {
+                catalog.verify(page, platforms)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e !is java.io.IOException && e !is retrofit2.HttpException) throw e
+                continue
+            }
+            verified += available.take(20 - verified.size)
+            if (verified.size == 20) break
+        }
         val results = verified.map { movie ->
             val reason = reasons(movie).maxBy { it.weight }.reason
             Suggestion(movie, listOfNotNull(favorite(movie), reason).joinToString(" · "))
@@ -96,6 +108,6 @@ class ForYou @Inject constructor(
         }
         if (genres.isNotEmpty()) supplement(genres.keys)
         if (results.size < 20) supplement(emptySet())
-        results
+        results.distinctBy { it.movie.key }.sortedBy { it.movie.key in last }
     }
 }

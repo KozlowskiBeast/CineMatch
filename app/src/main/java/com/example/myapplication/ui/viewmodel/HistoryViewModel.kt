@@ -128,7 +128,10 @@ class HistoryViewModel @Inject constructor(
         _isRefreshing.value = refreshing
         request = viewModelScope.launch {
             try {
+                if (!refreshing) kotlinx.coroutines.delay(200)
                 _recommendedMovies.value = forYou.load(_recommendedMovies.value.map { it.movie })
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _error.value = e.movieError()
             } finally {
