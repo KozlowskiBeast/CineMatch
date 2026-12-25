@@ -55,3 +55,7 @@ Test wymaga dwóch uruchomionych emulatorów z dostępem do sieci i wyłączonym
 Pierwszy telefon dodaje film do listy, drugi potwierdza odbiór zmianą preferencji. Po utracie sieci pierwszy zapisuje polubienie oraz historię, ponawia nasłuchy i zmienia reakcję na SUPER_LIKE. Drugi oznacza film jako obejrzany, dodaje ocenę i zdejmuje go z listy. Po powrocie sieci oba telefony muszą pokazać ten sam wynik oraz stan pełnej synchronizacji. Test dotyczy zmian różnych pól. Przy równoczesnej modyfikacji tego samego pola obowiązuje kolejność zapisów w Firestore.
 
 Wariant z argumentem `--interrupt` wymaga domyślnej prędkości emulatora. Skrypt ogranicza prędkość pierwszego urządzenia, czeka na stan oczekującego zapisu i dopiero wtedy odłącza sieć. Pierwsze polubienie lub historia mogą dotrzeć przed zerwaniem połączenia. Druga reakcja SUPER_LIKE powstaje już w trybie samolotowym. Skrypt przywraca pełną prędkość i łączność w bloku finally.
+
+### Jeden emulator i drugi klient na komputerze
+
+Po zainstalowaniu aplikacji i testów można użyć `node docs/device-sync.mjs emulator-5554 rest --interrupt`. Skrypt zakłada tymczasowe konto w rzeczywistym Firebase, ogranicza transfer, czeka na zapis oczekujący i odłącza sieć emulatora. Komputer zapisuje ocenę przez API Firestore z tokenem tego samego użytkownika. Po połączeniu obie strony sprawdzają wynik, a skrypt zleca usunięcie konta. Bez `--interrupt` zapis zaczyna się już offline. Ten wariant nie sprawdza działania drugiej instalacji Androida.

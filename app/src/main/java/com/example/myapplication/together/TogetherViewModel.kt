@@ -132,6 +132,12 @@ class TogetherViewModel @Inject constructor(
                 error = if (deleting) message else "Brak potwierdzenia. Sprawdź połączenie i stan pokoju."
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: androidx.credentials.exceptions.GetCredentialCancellationException) {
+                error = null
+            } catch (_: androidx.credentials.exceptions.NoCredentialException) {
+                error = "Brak dostępnego konta Google. Dodaj konto na urządzeniu lub użyj e-maila."
+            } catch (_: androidx.credentials.exceptions.GetCredentialProviderConfigurationException) {
+                error = "Sprawdź usługi Google Play lub zaloguj się e-mailem."
             } catch (_: Online.DeletionPending) {
                 error = "Usuwanie jest w toku. Jeśli konto nadal istnieje, ponów próbę po dwóch minutach."
             } catch (_: Online.RecentLoginNeeded) {

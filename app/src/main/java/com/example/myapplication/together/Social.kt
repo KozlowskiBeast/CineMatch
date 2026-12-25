@@ -10,6 +10,22 @@ import java.security.SecureRandom
 
 data class Notice(val id: String, val sender: String, val code: String, val pick: Pick?, val time: Long)
 
+internal fun mergeInbox(page: List<Notice>, current: List<Notice>): List<Notice> {
+    val boundary = page.lastOrNull() ?: return emptyList()
+    // Firestore breaks equal timestamps by descending document ID.
+    return (page + current.filter {
+        it.time < boundary.time || (it.time == boundary.time && it.id < boundary.id)
+    }).distinctBy { it.id }
+}
+
+@Composable
+internal fun ObservePresence(social: Social) {
+    DisposableEffect(social) {
+        social.showPresence(true)
+        onDispose { social.showPresence(false) }
+    }
+}
+
 class Social {
     private val db get() = FirebaseFirestore.getInstance()
     private val profiles get() = db.collection("profiles")
@@ -44,6 +60,7 @@ class Social {
     var notices by mutableStateOf(emptyList<Notice>())
         private set
     private var olderCursor by mutableStateOf<DocumentSnapshot?>(null)
+    private var expanded = false
     val hasOlder get() = olderCursor != null
     var loadingOlder by mutableStateOf(false)
         private set
@@ -71,6 +88,7 @@ class Social {
             val page = inbox(id).orderBy("sent", Query.Direction.DESCENDING)
                 .startAfter(cursor).limit(50).get(Source.SERVER).await().documents
             if (session != id || olderCursor !== cursor) return
+            expanded = true
             notices = (notices + parseNotices(page)).distinctBy { it.id }
             olderCursor = page.lastOrNull()?.takeIf { page.size == 50 }
         } catch (e: CancellationException) {
@@ -93,7 +111,7 @@ class Social {
     private var session: String? = null
 
     fun label(id: String) = names[id] ?: "Kinoman · ${id.takeLast(4)}"
-    fun online(id: String) = now - (active[id] ?: 0L) < 120_000L
+    fun online(id: String) = now - (active[id] ?: 0L) < 240_000L
 
     private suspend fun register(id: String) {
         val ref = profiles.document(id)
@@ -125,10 +143,35 @@ class Social {
     suspend fun resolve(token: String): String =
         requireNotNull(codes.document(token.uppercase()).get(Source.SERVER).await().getString("owner"))
 
+    private var viewers = 0
+    private var accepted = emptySet<String>()
+    private val statusListeners = mutableMapOf<String, ListenerRegistration>()
+
+    fun showPresence(show: Boolean) {
+        viewers += if (show) 1 else -1
+        refreshPresence()
+    }
+
+    private fun refreshPresence() {
+        val wanted = if (viewers > 0) accepted else emptySet()
+        for (key in statusListeners.keys - wanted) {
+            statusListeners.remove(key)?.remove()
+            active.remove(key)
+        }
+        val id = session ?: return
+        for (key in wanted - statusListeners.keys) {
+            statusListeners[key] = presence(key).addSnapshotListener { doc, _ ->
+                if (session == id && key in statusListeners)
+                    active[key] = doc?.getTimestamp("seen")?.toDate()?.time ?: 0L
+            }
+        }
+    }
+
     private fun contacts(id: String, links: List<Link>) {
         val ids = links.filter { it.accepted || it.to == id }.map { it.other(id) }.toSet()
-        watchers.keys.toList().filter { it !in ids || (watchers[it]?.size == 1 &&
-            links.any { link -> link.other(id) == it && link.accepted }) }.forEach { key ->
+        accepted = links.filter { it.accepted }.map { it.other(id) }.toSet()
+        refreshPresence()
+        (watchers.keys - ids).forEach { key ->
             watchers.remove(key)?.forEach { it.remove() }
             names.remove(key)
             active.remove(key)
@@ -137,11 +180,6 @@ class Social {
             val listeners = mutableListOf(profiles.document(key).addSnapshotListener { doc, _ ->
                 if (session == id) doc?.getString("alias")?.let { names[key] = it }
             })
-            if (links.any { it.other(id) == key && it.accepted }) {
-                listeners += presence(key).addSnapshotListener { doc, _ ->
-                    if (session == id) active[key] = doc?.getTimestamp("seen")?.toDate()?.time ?: 0L
-                }
-            }
             watchers[key] = listeners
         }
     }
@@ -168,18 +206,28 @@ class Social {
         val mail = inbox(id).orderBy("sent", Query.Direction.DESCENDING).limit(50)
             .addSnapshotListener { docs, error ->
                 if (session != id) return@addSnapshotListener
-                if (error != null) problem = "Nie można odczytać wiadomości. Sprawdź reguły Firebase."
-                val page = docs?.documents.orEmpty()
-                notices = parseNotices(page)
-                olderCursor = page.lastOrNull()?.takeIf { page.size == 50 }
-                archiveError = null
+                if (docs == null || error != null) {
+                    problem = "Nie można odczytać wiadomości. Sprawdź połączenie."
+                    return@addSnapshotListener
+                }
+                val page = docs.documents
+                val head = parseNotices(page)
+                if (expanded && page.size == 50) {
+                    notices = mergeInbox(head, notices)
+                } else if (!expanded || !docs.metadata.isFromCache) {
+                    expanded = false
+                    notices = head
+                    olderCursor = page.lastOrNull()?.takeIf { page.size == 50 }
+                    archiveError = null
+                }
             }
         try {
+            var nextHeartbeat = 0L
             while (isActive) {
                 now = System.currentTimeMillis()
                 try {
                     if (code.isBlank()) register(id)
-                    if (visible == true) {
+                    if (visible == true && now >= nextHeartbeat) {
                         // An update cannot remove a hidden flag saved on another device.
                         db.runTransaction { tx ->
                             val ref = presence(id)
@@ -187,6 +235,7 @@ class Social {
                                 tx.set(ref, mapOf("seen" to FieldValue.serverTimestamp()))
                             true
                         }.await()
+                        nextHeartbeat = now + 180_000L
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -197,6 +246,9 @@ class Social {
             }
         } finally {
             session = null
+            accepted = emptySet()
+            refreshPresence()
+            expanded = false
             privacy.remove()
             ignored.remove()
             blocked = emptyMap()

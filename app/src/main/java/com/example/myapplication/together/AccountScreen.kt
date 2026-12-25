@@ -88,6 +88,7 @@ internal fun Account(vm: TogetherViewModel, open: (Int, com.example.myapplicatio
         OutlinedTextField(filter, { filter = it.take(24) }, Modifier.fillMaxWidth(),
             label = { Text("Szukaj po pseudonimie") }, singleLine = true)
     }
+    ObservePresence(vm.social)
     val contacts = orderedContacts(vm.links, uid, filter, vm.social::label)
     if (contacts.isEmpty() && vm.links.isNotEmpty()) Text("Brak pasujących kontaktów")
     contacts.forEach { link ->

@@ -57,12 +57,30 @@ internal class CloudLibrary(
         val session = LibrarySync()
         sync = session
         status.value = session.status
+        val index = linkedMapOf<String, LibraryItem>()
+        var initialized = false
         listeners += films.addSnapshotListener(MetadataChanges.INCLUDE) { snap, failure ->
             if (session !== sync || !active()) return@addSnapshotListener
             if (snap == null) return@addSnapshotListener error(failure, LibraryStatus.ERROR)
             if (session.replace(snap.metadata.isFromCache, snap.isEmpty, snap.metadata.hasPendingWrites())) {
-                items.value = snap.documents.mapNotNull { doc ->
-                    runCatching { LibraryItem(requireNotNull(doc.data)) }.getOrElse { error(); null }
+                fun read(doc: DocumentSnapshot) {
+                    try {
+                        index[doc.id] = LibraryItem(requireNotNull(doc.data))
+                    } catch (_: RuntimeException) {
+                        index.remove(doc.id)
+                        error()
+                    }
+                }
+                if (!initialized) {
+                    snap.documents.forEach(::read)
+                    initialized = true
+                    items.value = index.values.toList()
+                } else if (snap.documentChanges.isNotEmpty()) {
+                    for (change in snap.documentChanges) {
+                        if (change.type == DocumentChange.Type.REMOVED) index.remove(change.document.id)
+                        else read(change.document)
+                    }
+                    items.value = index.values.toList()
                 }
             }
             received(LibraryPart.FILMS, snap.metadata)

@@ -24,6 +24,7 @@ internal fun FriendPicker(vm: TogetherViewModel, pick: Pick? = null) {
         Text(if (pick == null) "Zaproś znajomych" else "Poleć znajomym")
     }
     if (!selecting) return
+    ObservePresence(vm.social)
     val targets = selected.intersect(candidates.toSet())
     val limit = if (pick == null) 10 - vm.round?.names.orEmpty().size else 9
     AlertDialog(

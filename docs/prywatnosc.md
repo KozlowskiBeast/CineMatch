@@ -25,7 +25,7 @@ node worker/node_modules/wrangler/bin/wrangler.js deploy --dry-run --config work
 
 Wstrzymaj wydawanie APK i obsługę nowych żądań. Rozlicz rozpoczęte usunięcia kont i zapewnij dalsze czyszczenie danych. Przed przywróceniem wcześniejszych reguł sprawdź, czy zachowują blokady i ograniczenia usuwanych kont. W razie potrzeby pozostaw pokoje wyłączone. Przywróć zgodną wersję aplikacji z etapu 2, sprawdź bibliotekę i logowanie. Po zakończeniu czyszczenia wyłącz harmonogram i odbierz zbędny dostęp usługi. Wycofanie kodu nie odtwarza usuniętych danych.
 
-## Etap 7 – ponowienie usuwania konta (wersja lokalna)
+## Etap 7 – ponowienie usuwania konta
 
 Po niejednoznacznej odpowiedzi Firebase blokada pozostaje aktywna. Jeśli konto nadal istnieje i właściciel nadal chce je usunąć, może po dwóch minutach ponownie potwierdzić usuwanie w tej samej sesji gościa lub po świeżym logowaniu na konto stałe. Worker sprawdza wersję dokumentu przy każdej zmianie blokady. Sam upływ czasu nie zatwierdza usuwania.
 
@@ -41,4 +41,4 @@ Uruchom node recover-deletion.mjs UID. Tylko wynik ready po zweryfikowaniu zgło
 
 Przy dołączaniu nowej osoby Worker sprawdza blokady w obu kierunkach względem wszystkich obecnych graczy. Odczyt blokad i zapis składu odbywają się w jednej transakcji. Odmowa wejścia nie ujawnia, kto kogo zablokował. Blokada nie wyrzuca osób, które już są w pokoju.
 
-Zmiana wymaga publikacji Workera z katalogu worker/privacy. Sama aktualizacja APK nie zmienia działania serwera. Testy w docs/firestore-privacy.test.mjs używają Firestore Emulator i projektu demo-cinematch.
+Blokady i ponawianie usuwania konta wdrożono w Workerze cinematch-privacy (wersja 78e70232-6658-497c-8d6d-b174563749e1). Sama aktualizacja APK nie zmienia działania serwera. Testy w docs/firestore-privacy.test.mjs używają Firestore Emulator i projektu demo-cinematch.
