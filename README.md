@@ -2,6 +2,10 @@
 
 Projekt na studia napisany w Kotlinie na Androida. CineMatch pomaga grupie znajomych wybrać film lub serial na wspólny wieczór.
 
+## Dokumentacja projektu
+
+[PDF](docs/CineMatch-2.0.1/CineMatch-2.0.1-opracowanie.pdf) · [Wersja do czytania na GitHubie](docs/CineMatch-2.0.1/CineMatch-2.0.1-opracowanie.md) · [53 zrzuty ekranu](docs/CineMatch-2.0.1/ekrany) · [Diagramy UML i plik PlantUML](docs/CineMatch-2.0.1/diagramy)
+
 ## Jak działa głosowanie?
 
 Każdy dostaje ten sam zestaw tytułów i zaznacza, co chce obejrzeć. Przed rozpoczęciem rundy grupa ustala, czy na film muszą się zgodzić wszyscy, czy wystarczy 70% głosów.

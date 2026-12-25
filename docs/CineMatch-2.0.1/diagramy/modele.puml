@@ -1,0 +1,183 @@
+@startuml d0
+!pragma layout smetana
+skinparam dpi 160
+skinparam defaultFontName Segoe UI
+skinparam shadowing false
+skinparam ArrowColor #972A54
+skinparam defaultFontColor #16182B
+left to right direction
+actor "Użytkownik" as U
+actor "Gospodarz" as H
+actor "Gracz" as G
+rectangle CineMatch {
+usecase "UC01 Znajdź tytuł" as A
+usecase "UC02 Zapisz na później" as B
+usecase "UC03 Oznacz obejrzenie" as C
+usecase "UC04 Wystaw ocenę" as D
+usecase "UC05 Odkrywaj solo" as E
+usecase "UC06 Rozegraj rundę lokalną" as F
+usecase "UC07 Otwórz pokój" as J
+usecase "UC08 Dołącz do pokoju" as K
+usecase "UC09 Oddaj głos online" as L
+usecase "UC10 Zbierz głosy lokalne" as M
+}
+U --> A
+U --> C
+U --> E
+U --> B
+U --> D
+H --> F
+H --> J
+G --> K
+G --> L
+F ..> M : <<include>>
+B ..> A : <<extend>>\n[zakładka na wyniku]
+@enduml
+@startuml d1
+!pragma layout smetana
+skinparam dpi 160
+skinparam defaultFontName Segoe UI
+skinparam shadowing false
+skinparam ArrowColor #972A54
+skinparam defaultFontColor #16182B
+class ViewModel <<AndroidX>>
+class TogetherViewModel {
+ local : LocalRound?
+ startLocal(settings : LocalSettings)
+ vote(index : Int, yes : Boolean)
+}
+class LocalRound {
+ player : Int
+ votes : List<String>
+ matches : List<Pick>
+ vote(index : Int, yes : Boolean) : LocalRound
+}
+class LocalSettings {
+ players : List<String>
+ majority : Boolean
+ size : Int
+}
+class Pick {
+ id : Int
+ title : String
+ type : MediaType
+}
+TogetherViewModel --|> ViewModel
+TogetherViewModel "1" --> "0..1" LocalRound : bieżąca runda
+LocalRound "0..*" --> "1" LocalSettings
+LocalRound "0..*" o-- "5..30" Pick : zestaw
+@enduml
+@startuml d2
+!pragma layout smetana
+skinparam dpi 160
+skinparam defaultFontName Segoe UI
+skinparam shadowing false
+skinparam ArrowColor #972A54
+skinparam defaultFontColor #16182B
+package "ui.screens" as UI {}
+package "together" as T {}
+package "data.repository" as R {}
+package "data.api" as A {}
+package "data.local" as D {}
+package "data.model" as M {}
+UI ..> T
+T ..> R
+T ..> A
+R ..> D
+R ..> M
+A ..> M
+@enduml
+@startuml d3
+!pragma layout smetana
+skinparam dpi 160
+skinparam defaultFontName Segoe UI
+skinparam shadowing false
+skinparam ArrowColor #972A54
+skinparam defaultFontColor #16182B
+[Android] as A
+[Room] as R
+[Worker katalogu] as K
+[Worker prywatności] as P
+[Firebase Auth] as F
+[Firestore] as D
+[TMDB] as T
+A --> R : MovieDao
+A --> K : TmdbApi / HTTPS
+K --> T : API v3
+A --> F : SDK Auth
+A --> P : HTTPS + token
+A --> D : SDK Firestore
+P --> D : REST
+@enduml
+@startuml d4
+!pragma layout smetana
+skinparam dpi 160
+skinparam defaultFontName Segoe UI
+skinparam shadowing false
+skinparam ArrowColor #972A54
+skinparam defaultFontColor #16182B
+actor "Użytkownik" as U
+participant "Karta tytułu" as K
+participant "LibraryRepository" as R
+participant "MovieDao" as M
+participant "CloudLibrary" as C
+U -> K : Dotknij zakładki
+K -> R : saveForLater(item)
+alt gość
+R -> M : saveForLater(item)
+else właściciel biblioteki w chmurze
+R -> C : save(key, fields)
+end
+R --> K : aktualizacja stanu listy
+@enduml
+@startuml d5
+!pragma layout smetana
+skinparam dpi 160
+skinparam defaultFontName Segoe UI
+skinparam shadowing false
+skinparam ArrowColor #972A54
+skinparam defaultFontColor #16182B
+actor Gracz as G
+participant TogetherViewModel as V
+participant LocalRound as L
+loop kolejne karty graczy
+G -> V : vote(index, yes)
+V -> L : vote(index, yes)
+L --> V : nowy stan rundy
+alt ostatni głos
+V -> L : odczytaj matches
+L --> V : lista wspólnych tytułów
+V --> G : wynik lub brak dopasowań
+else pozostały głosy
+V --> G : kolejna karta lub przekazanie telefonu
+end
+end
+@enduml
+@startuml d6
+!pragma layout smetana
+skinparam dpi 160
+skinparam defaultFontName Segoe UI
+skinparam shadowing false
+skinparam ArrowColor #972A54
+skinparam defaultFontColor #16182B
+|Gospodarz|
+start
+:Podaj ustawienia;
+|CineMatch|
+if (Poprawne dane?) then (tak)
+:Przygotuj zestaw demo;
+else (nie)
+:Pozostaw formularz do poprawy;
+stop
+endif
+|Gracze|
+:Oceńcie kolejno wszystkie karty;
+|CineMatch|
+:Policz głosy dla każdego tytułu;
+if (Osiągnięto próg?) then (tak)
+:Pokaż wspólne tytuły;
+else (nie)
+:Pokaż brak dopasowań;
+endif
+stop
+@enduml
