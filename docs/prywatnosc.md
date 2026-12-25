@@ -24,3 +24,15 @@ node worker/node_modules/wrangler/bin/wrangler.js deploy --dry-run --config work
 ## Wycofanie
 
 Wstrzymaj wydawanie APK i obsługę nowych żądań. Rozlicz rozpoczęte usunięcia kont i zapewnij dalsze czyszczenie danych. Przed przywróceniem wcześniejszych reguł sprawdź, czy zachowują blokady i ograniczenia usuwanych kont. W razie potrzeby pozostaw pokoje wyłączone. Przywróć zgodną wersję aplikacji z etapu 2, sprawdź bibliotekę i logowanie. Po zakończeniu czyszczenia wyłącz harmonogram i odbierz zbędny dostęp usługi. Wycofanie kodu nie odtwarza usuniętych danych.
+
+## Etap 7 – ponowienie usuwania konta (wersja lokalna)
+
+Po niejednoznacznej odpowiedzi Firebase blokada pozostaje aktywna. Jeśli konto nadal istnieje i właściciel nadal chce je usunąć, może po dwóch minutach ponownie potwierdzić usuwanie w tej samej sesji gościa lub po świeżym logowaniu na konto stałe. Worker sprawdza wersję dokumentu przy każdej zmianie blokady. Sam upływ czasu nie zatwierdza usuwania.
+
+Jeśli Firebase usunął konto, ale Worker nie zapisał potwierdzenia, obowiązuje ręczna weryfikacja z punktu 4. Nie wylogowuj gościa w celu odświeżenia sesji. Firebase nadal samodzielnie weryfikuje żądanie usunięcia.
+
+### Odzyskanie przerwanego zadania przez operatora
+
+W osobnym katalogu administracyjnym umieść recover-deletion.mjs i zainstaluj firebase-admin (npm install firebase-admin). Użyj własnych Application Default Credentials operatora z odczytem Firebase Authentication i odczytem oraz zapisem w Firestore dla cinematch-985c3. Nie kopiuj klucza Workera.
+
+Uruchom node recover-deletion.mjs UID. Tylko wynik ready po zweryfikowaniu zgłoszenia pozwala powtórzyć polecenie z opcją --apply. Skrypt ponownie weryfikuje brak użytkownika, sprawdza wersję dokumentu w transakcji i planuje czyszczenie za dwie godziny. Nie usuwa konta. Wynik account-exists oznacza, że właściciel może ponowić żądanie w aplikacji. Błąd usługi, zmiana wersji i aktywne konto pozostawiają blokadę bez zmian. Nie przypisuj ponownie UID w trakcie tej procedury.

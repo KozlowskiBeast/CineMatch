@@ -4,7 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkRemove
+import com.example.myapplication.data.local.entity.WatchedMovieEntity
 import androidx.compose.material.icons.filled.LocalMovies
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -24,7 +24,7 @@ fun MovieCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     releaseDateBadge: String? = null,
-    onRemove: (() -> Unit)? = null,
+    posterItem: WatchedMovieEntity,
     reason: String? = null
 ) {
     val colors = MaterialTheme.colorScheme
@@ -53,18 +53,7 @@ fun MovieCard(
                         .background(Color(0xE010111D), RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 4.dp))
             }
-            if (onRemove != null) {
-                FilledIconButton(
-                    onClick = onRemove,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = Color.Black.copy(alpha = 0.78f),
-                        contentColor = Color.White
-                    )
-                ) {
-                    Icon(Icons.Default.BookmarkRemove, "Usuń z listy: $title")
-                }
-            }
+            PosterActions(posterItem, Modifier.align(Alignment.TopEnd))
         }
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(

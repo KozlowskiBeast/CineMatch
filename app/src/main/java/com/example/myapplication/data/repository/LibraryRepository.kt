@@ -56,6 +56,11 @@ class LibraryRepository(
     val account = auth?.currentUser?.email ?: owner?.takeLast(8)
     private val cloud = owner?.let { CloudLibrary(it).apply { listen() } }
     val suffix = owner ?: "guest"
+
+    fun clearAccountPreferences(id: String) {
+        if (id != owner || id == "guest") return
+        clearUserPreferences(requireNotNull(context), id)
+    }
     private fun prefs(key: String) = requireNotNull(context).getSharedPreferences(key,Context.MODE_PRIVATE)
     private val guestSettings by lazy { prefs("settings_guest") }
     private val guestHistory by lazy { prefs("match_history_guest") }
@@ -113,7 +118,7 @@ class LibraryRepository(
     suspend fun removeSaved(type: MediaType,id: Int) = cloud?.save(key(type,id),mapOf("savedAt" to null))
         ?: local.removeSaved(type,id)
     suspend fun markWatched(movie: WatchedMovieEntity) =
-        cloud?.save(key(movie.type,movie.id),movie.fields() + ("savedAt" to null)) ?: local.markWatched(movie)
+        cloud?.save(key(movie.type,movie.id),(movie.fields() - "rating") + ("savedAt" to null)) ?: local.markWatched(movie)
     suspend fun updateWatchedMovieRating(movieId: Int,type: MediaType,userRating: Float) =
         cloud?.save(key(type,movieId),mapOf("rating" to userRating)) ?: local.updateWatchedMovieRating(movieId,type,userRating)
     suspend fun deleteWatchedMovie(movie: WatchedMovieEntity) =
@@ -147,4 +152,14 @@ class LibraryRepository(
         prefs("imports_v2").edit().putBoolean("${suffix}_$old",true).apply()
     }
     fun imported(old: Boolean) = prefs("imports_v2").getBoolean("${suffix}_$old",false)
+}
+
+internal fun clearUserPreferences(context: Context, id: String) {
+    require(id.isNotBlank() && id != "guest")
+    fun prefs(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+    prefs("settings").edit().remove("avatarUri_$id").apply()
+    prefs("imports_v2").edit().remove("${id}_true").remove("${id}_false").apply()
+    for (name in listOf("suggestions_", "match_history_")) {
+        prefs(name + id).edit().clear().apply()
+    }
 }

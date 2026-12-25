@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.myapplication.ui.components.posterItem
 import coil.compose.AsyncImage
 import com.example.myapplication.data.local.entity.WatchedMovieEntity
 import com.example.myapplication.ui.components.MovieCard
@@ -130,7 +131,9 @@ fun HistoryScreen(
                                     posterPath = item.posterPath,
                                     releaseDateBadge = listOfNotNull(item.type.label, item.year).joinToString(" · "),
                                     onClick = { onMovieClick(item.id, item.type) },
-                                    onRemove = { viewModel.removeSaved(item) }
+                                    posterItem = com.example.myapplication.data.local.entity.WatchedMovieEntity(
+                                        item.id, item.title, "", item.posterPath, 0.0, item.year, type = item.type
+                                    )
                                 )
                             }
                         } else {
@@ -138,6 +141,9 @@ fun HistoryScreen(
                                 MovieCard(
                                     title = item.title,
                                     posterPath = item.posterPath,
+                                    posterItem = com.example.myapplication.data.local.entity.WatchedMovieEntity(
+                                        item.id, item.title, "", item.posterPath, item.voteAverage, null, type = item.type
+                                    ),
                                     releaseDateBadge = item.type.label + if (item.matchType == "SUPER_LIKE") " · ★" else "",
                                     onClick = { onMovieClick(item.id, item.type) }
                                 )
@@ -216,6 +222,7 @@ fun HistoryScreen(
                                     title = movie.title,
                                     releaseDateBadge = movie.badge,
                                     posterPath = movie.posterPath,
+                                    posterItem = movie.posterItem(),
                                     reason = suggestion.reason,
                                     onClick = { onMovieClick(movie.id, movie.type) }
                                 )

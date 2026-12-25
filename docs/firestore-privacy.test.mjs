@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID, randomInt} from 'node:crypto'
 import {client} from '../worker/privacy/store.mjs'
-import {cleanup,purge} from '../worker/privacy/index.mjs'
+import {cleanup,purge,erase} from '../worker/privacy/index.mjs'
 
 const project='demo-cinematch'
 const prefix='projects/'+project+'/databases/(default)/documents'
@@ -76,4 +76,33 @@ test('scheduled cleanup expires both copies of a room',async()=>{
   await cleanup(db,Date.now()+7200001)
   assert.equal(await db.get('privateRooms/'+code),null)
   assert.equal(await db.get('roomSecrets/'+code),null)
+})
+
+test('only a new authenticated deletion can resume an interrupted request',async t=>{
+  const id=uid(), path='deletions/'+id, profile='profiles/'+id
+  const auth={uid:id,recent:true}
+  const real=globalThis.fetch
+  let status=503
+  t.mock.method(globalThis,'fetch',(target,options)=>{
+    if(!String(target).startsWith('https://identitytoolkit.googleapis.com/'))return real(target,options)
+    return Response.json({error:{message:'INVALID_ID_TOKEN'}},{status})
+  })
+  const run=()=>erase(db,auth,'fake',{})
+  await db.commit([db.put(profile,{name:'test'})])
+  await assert.rejects(erase(db,{uid:id,recent:false},'fake',{}),{status:401})
+  assert.equal(await db.get(path),null)
+  status=400
+  await assert.rejects(run(),{status:401})
+  assert.equal(await db.get(path),null)
+  status=503
+  await assert.rejects(run(),{status:503})
+  assert.ok((await db.get(path)).fields.pending.booleanValue)
+  await assert.rejects(run(),{status:409})
+  await db.commit([db.put(path,{pending:true,requestedAt:Date.now()-180000})])
+  assert.ok(await db.get(profile))
+  status=200
+  await run()
+  assert.equal(await db.get(profile),null)
+  assert.ok((await db.get(path)).fields.expires)
+  await assert.rejects(run(),{status:409})
 })

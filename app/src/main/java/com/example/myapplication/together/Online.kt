@@ -30,6 +30,7 @@ class Online(
     private val links = db.collection("links")
     private val gson = Gson()
     val uid get() = auth.currentUser?.uid
+    val anonymous get() = auth.currentUser?.isAnonymous == true
     val nickname get() = auth.currentUser?.displayName?.take(24) ?: "Gość"
 
     suspend fun login(email: String, password: String, register: Boolean, name: String) {
@@ -78,7 +79,7 @@ class Online(
 
     private suspend fun send(payload: Map<String,Any>, path: String = "room") {
         val user = requireNotNull(auth.currentUser)
-        val token = requireNotNull(user.getIdToken(false).await().token)
+        val token = requireNotNull(user.getIdToken(path == "account/delete").await().token)
         require(uid == user.uid)
         val request = Request.Builder()
             .url("https://cinematch-privacy.cinematch-985c3.workers.dev/$path")
@@ -86,6 +87,7 @@ class Online(
             .post(gson.toJson(payload).toRequestBody("application/json".toMediaType())).build()
         withContext(Dispatchers.IO) {
             http.newCall(request).execute().use {
+                if (path == "account/delete" && it.code == 409) throw DeletionPending()
                 if (it.code == 401) throw RecentLoginNeeded()
                 if (it.code == 503 || it.code == 404) throw PrivacyUnavailable()
                 check(it.isSuccessful)
@@ -93,12 +95,14 @@ class Online(
         }
     }
 
+    class DeletionPending : Exception()
     class RecentLoginNeeded : Exception()
     class PrivacyUnavailable : Exception()
 
-    suspend fun deleteAccount() {
+    suspend fun deleteAccount(onConfirmed: (String) -> Unit = {}) {
         val id = requireNotNull(uid)
         send(mapOf("confirm" to id),"account/delete")
+        onConfirmed(id)
         if (uid == id) auth.signOut()
     }
 

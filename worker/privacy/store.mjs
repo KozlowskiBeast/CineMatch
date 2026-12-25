@@ -29,7 +29,16 @@ export async function identity(env, token, action='lookup') {
   check(token && token.length < 8192,401)
   const response = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:'+action+'?key='+encodeURIComponent(env.FIREBASE_WEB_KEY),
     {method:'POST',redirect:'manual',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:token})})
-  check(response.ok,401)
+  if (!response.ok) {
+    // An ambiguous delete must leave the pending marker in place.
+    if (response.status === 400 || response.status === 401) {
+      const body = await response.json().catch(() => null)
+      const code = body?.error?.message
+      if (['INVALID_ID_TOKEN','TOKEN_EXPIRED','CREDENTIAL_TOO_OLD_LOGIN_AGAIN',
+           'USER_DISABLED','INVALID_CREDENTIAL'].includes(code)) throw new Refused(401)
+    }
+    throw new Refused(503)
+  }
   if (action === 'delete') return
   const account = (await response.json()).users?.[0]
   check(account && !account.disabled,401)
@@ -37,7 +46,11 @@ export async function identity(env, token, action='lookup') {
   check(claims.sub === account.localId && claims.aud === project &&
     claims.iss === 'https://securetoken.google.com/'+project && claims.exp > Date.now()/1000 &&
     /^[a-zA-Z0-9]{10,128}$/.test(account.localId),401)
-  return {uid:account.localId, recent:Math.abs(Date.now()/1000-claims.auth_time) < 300}
+  // Linked accounts can still present an old anonymous token.
+  const anonymous=claims.firebase?.sign_in_provider==='anonymous' &&
+    !account.email && !account.phoneNumber && !account.providerUserInfo?.length &&
+    !account.passwordHash && !Object.keys(claims.firebase.identities ?? {}).length
+  return {uid:account.localId, anonymous, recent:Math.abs(Date.now()/1000-claims.auth_time) < 300}
 }
 
 function field(value) {

@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.myapplication.ui.components.posterItem
 import coil.compose.AsyncImage
 import com.example.myapplication.data.model.Movie
 import com.example.myapplication.ui.viewmodel.MatchViewModel
@@ -212,6 +213,7 @@ fun SwipeableMovieCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
+                    com.example.myapplication.ui.components.PosterActions(movie.posterItem(), Modifier.align(Alignment.TopEnd))
 
                     Box(
                         modifier = Modifier

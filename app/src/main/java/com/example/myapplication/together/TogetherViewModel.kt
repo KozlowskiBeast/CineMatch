@@ -118,7 +118,9 @@ class TogetherViewModel @Inject constructor(
         social.dismiss(requireNotNull(uid), notice)
     }
 
-    private fun task(message: String, action: suspend () -> Unit) {
+    val guestAccount get() = cloud?.anonymous == true
+
+    private fun task(message: String, deleting: Boolean = false, action: suspend () -> Unit) {
         if (busy) return
         feedback = null
         busy = true
@@ -127,15 +129,18 @@ class TogetherViewModel @Inject constructor(
             try {
                 kotlinx.coroutines.withTimeout(45000) { action() }
             } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
-                error = "Brak potwierdzenia. Sprawdź połączenie i stan pokoju."
+                error = if (deleting) message else "Brak potwierdzenia. Sprawdź połączenie i stan pokoju."
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: Online.DeletionPending) {
+                error = "Usuwanie jest w toku. Jeśli konto nadal istnieje, ponów próbę po dwóch minutach."
             } catch (_: Online.RecentLoginNeeded) {
-                error = "Zaloguj się ponownie i spróbuj od razu po zalogowaniu."
+                error = if (guestAccount) "Nie udało się potwierdzić sesji gościa. Nie wylogowuj się. Spróbuj ponownie później."
+                    else "Zaloguj się ponownie i spróbuj od razu po zalogowaniu."
             } catch (_: Online.PrivacyUnavailable) {
-                error = "Usługa prywatności jest niedostępna. Spróbuj później."
+                error = if (deleting) message else "Usługa prywatności jest niedostępna. Spróbuj później."
             } catch (_: java.io.IOException) {
-                error = "Brak połączenia z usługą. Sprawdź sieć i stan konta."
+                error = if (deleting) message else "Brak połączenia z usługą. Sprawdź sieć i stan konta."
             } catch (_: Exception) {
                 error = message
             } finally {
@@ -175,8 +180,11 @@ class TogetherViewModel @Inject constructor(
         go(Page.ACCOUNT)
     }
 
-    fun deleteAccount() = task("Nie potwierdzono usunięcia konta. Sprawdź stan logowania.") {
-        requireNotNull(cloud).deleteAccount()
+    fun deleteAccount() = task(
+        "Brak potwierdzenia usunięcia. Sprawdź połączenie. Jeśli konto nadal istnieje, spróbuj ponownie po dwóch minutach. Nie wylogowuj gościa.",
+        deleting = true
+    ) {
+        requireNotNull(cloud).deleteAccount(library::clearAccountPreferences)
     }
 
     fun logout() {

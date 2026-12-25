@@ -54,21 +54,31 @@ export async function cleanup(db,now) {
   if(inbox.length)await db.commit(inbox.map(removeDoc))
 }
 
-async function erase(db,auth,token,env) {
-  check(auth.recent,401)
+export async function erase(db,auth,token,env) {
+  check(auth.recent || auth.anonymous,401)
   const id=auth.uid
   const path='deletions/'+id
   // The job is persisted before the account disappears. Only confirmed jobs run.
   const lock=db.put(path,{pending:true,requestedAt:Date.now()})
-  lock.currentDocument={exists:false}
-  await db.commit([lock])
+  const previous=await db.get(path)
+  if(previous){
+    const requested=Number(previous.fields?.requestedAt?.integerValue)
+    check(previous.fields?.pending?.booleanValue===true && !previous.fields.expires &&
+      Number.isSafeInteger(requested) && requested>0 && Date.now()-requested>=120000,409)
+  }
+  lock.currentDocument=previous?{updateTime:previous.updateTime}:{exists:false}
+  const result=await db.commit([lock])
+  const version=result.writeResults?.[0]?.updateTime
+  check(version,503)
   try {
     await identity(env,token,'delete')
   }catch(e){
-    if(e.status===401)await db.commit([db.drop(path)])
+    if(e instanceof Refused && e.status===401 && !previous)
+      await db.commit([{...db.drop(path),currentDocument:{updateTime:version}}])
     throw e
   }
   const record=db.put(path,{expires:Date.now()+hours(2)})
+  record.currentDocument={updateTime:version}
   for(let retry=0;retry<3;retry++){
     try { await db.commit([record]);break }
     catch(e){ if(retry===2)throw e }

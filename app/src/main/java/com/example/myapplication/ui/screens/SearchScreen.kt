@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.myapplication.ui.components.posterItem
 import com.example.myapplication.ui.components.MovieCard
 import com.example.myapplication.ui.viewmodel.SearchCategoryMode
 import com.example.myapplication.ui.viewmodel.SearchViewModel
@@ -235,6 +236,7 @@ fun SearchScreen(
                             MovieCard(
                                 title = movie.title,
                                 posterPath = movie.posterPath,
+                                posterItem = movie.posterItem(),
                                 releaseDateBadge = movie.badge,
                                 onClick = { onMovieClick(movie.id, movie.type) }
                             )

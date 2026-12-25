@@ -119,7 +119,9 @@ internal fun Account(vm: TogetherViewModel, open: (Int, com.example.myapplicatio
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text("To działanie jest trwałe. Usuniemy konto, profil, bibliotekę w chmurze, preferencje, historię, znajomości, blokady oraz wiadomości. Aktywne pokoje z Twoim udziałem zostaną zamknięte.")
-                    Text("Wyniki zapisane przez innych graczy oraz lokalna biblioteka gościa pozostaną. Usuwanie może potrwać. Wymagane jest niedawne logowanie.")
+                    Text("Wyniki zapisane przez innych graczy oraz lokalna biblioteka gościa pozostaną. Usuwanie może potrwać.")
+                    Text(if (vm.guestAccount) "Nie wylogowuj się przed potwierdzeniem usunięcia sesji gościa."
+                        else "Usuń konto w ciągu 5 minut od zalogowania. Wyczyścimy też jego ustawienia na tym urządzeniu.")
                     OutlinedTextField(confirmation, { confirmation = it.take(4) }, singleLine = true,
                         label = { Text("Wpisz USUŃ") })
                 }
