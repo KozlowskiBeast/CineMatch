@@ -136,6 +136,9 @@ fun TogetherScreen(
                             Text("Gracze widzą postęp i wspólny wynik. Przy dwóch osobach wynik może ujawnić decyzję drugiej osoby.")
                             CopyValue("Kopiuj kod", round.code)
                             if (vm.host && round.names.size < 10) FriendPicker(vm)
+                            if (round.names.size >= 2) {
+                                Text("Do dopasowania potrzeba ${threshold(round.names.size, round.majority)} z ${round.names.size} głosów na tak.")
+                            }
                             Text("Gracze: ${round.names.size}/10", style = MaterialTheme.typography.titleLarge)
                             round.names.forEach { (id, name) ->
                                 Text(name + (if (id == round.owner) " · gospodarz" else "") +
@@ -162,6 +165,9 @@ fun TogetherScreen(
                         else -> {
                             Text("Pokój ${round.code} · Ukończyło ${round.completed} z ${round.names.size}")
                             val me = vm.uid.orEmpty()
+                            if (round.progress[me] == round.deck.size && round.waitingFor.isNotEmpty()) {
+                                Text("Jeszcze głosują: ${round.waitingFor.joinToString()}")
+                            }
                             Voting(round.deck, round.names.getValue(me), round.progress.getValue(me), vm, onMovieClick)
                         }
                     }

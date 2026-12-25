@@ -36,3 +36,9 @@ Jeśli Firebase usunął konto, ale Worker nie zapisał potwierdzenia, obowiązu
 W osobnym katalogu administracyjnym umieść recover-deletion.mjs i zainstaluj firebase-admin (npm install firebase-admin). Użyj własnych Application Default Credentials operatora z odczytem Firebase Authentication i odczytem oraz zapisem w Firestore dla cinematch-985c3. Nie kopiuj klucza Workera.
 
 Uruchom node recover-deletion.mjs UID. Tylko wynik ready po zweryfikowaniu zgłoszenia pozwala powtórzyć polecenie z opcją --apply. Skrypt ponownie weryfikuje brak użytkownika, sprawdza wersję dokumentu w transakcji i planuje czyszczenie za dwie godziny. Nie usuwa konta. Wynik account-exists oznacza, że właściciel może ponowić żądanie w aplikacji. Błąd usługi, zmiana wersji i aktywne konto pozostawiają blokadę bez zmian. Nie przypisuj ponownie UID w trakcie tej procedury.
+
+## Blokady i pokoje
+
+Przy dołączaniu nowej osoby Worker sprawdza blokady w obu kierunkach względem wszystkich obecnych graczy. Odczyt blokad i zapis składu odbywają się w jednej transakcji. Odmowa wejścia nie ujawnia, kto kogo zablokował. Blokada nie wyrzuca osób, które już są w pokoju.
+
+Zmiana wymaga publikacji Workera z katalogu worker/privacy. Sama aktualizacja APK nie zmienia działania serwera. Testy w docs/firestore-privacy.test.mjs używają Firestore Emulator i projektu demo-cinematch.

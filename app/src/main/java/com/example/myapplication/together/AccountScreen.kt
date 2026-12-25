@@ -62,7 +62,7 @@ internal fun Account(vm: TogetherViewModel, open: (Int, com.example.myapplicatio
     pending?.let { link ->
         AlertDialog(onDismissRequest = { pending = null },
             title = { Text("Zablokować kontakt?") },
-            text = { Text("Usuniemy znajomość lub zaproszenie. Ta osoba nie będzie mogła wysyłać zaproszeń ani poleceń. Blokada nie wyklucza spotkania we wspólnym pokoju.") },
+            text = { Text("Usuniemy znajomość lub zaproszenie. Ta osoba nie będzie mogła wysyłać zaproszeń ani poleceń. Blokada nie usuwa graczy z trwającej rundy.") },
             confirmButton = { TextButton({ pending = null; vm.block(link) }) { Text("Zablokuj") } },
             dismissButton = { TextButton({ pending = null }) { Text("Anuluj") } })
     }
@@ -83,7 +83,14 @@ internal fun Account(vm: TogetherViewModel, open: (Int, com.example.myapplicatio
     Button({ vm.invite(other); other = "" }, enabled = !vm.busy && other != uid && (other.length == 8 || other.length >= 10) && !other.equals(vm.social.code, true)) {
         Text("Zaproś do znajomych")
     }
-    vm.links.forEach { link ->
+    var filter by rememberSaveable(uid) { mutableStateOf("") }
+    if (vm.links.isNotEmpty()) {
+        OutlinedTextField(filter, { filter = it.take(24) }, Modifier.fillMaxWidth(),
+            label = { Text("Szukaj po pseudonimie") }, singleLine = true)
+    }
+    val contacts = orderedContacts(vm.links, uid, filter, vm.social::label)
+    if (contacts.isEmpty() && vm.links.isNotEmpty()) Text("Brak pasujących kontaktów")
+    contacts.forEach { link ->
         val incoming = link.to == uid
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {

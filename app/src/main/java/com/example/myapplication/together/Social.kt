@@ -43,6 +43,46 @@ class Social {
         private set
     var notices by mutableStateOf(emptyList<Notice>())
         private set
+    private var olderCursor by mutableStateOf<DocumentSnapshot?>(null)
+    val hasOlder get() = olderCursor != null
+    var loadingOlder by mutableStateOf(false)
+        private set
+    var archiveError by mutableStateOf<String?>(null)
+        private set
+
+    private fun parseNotices(page: List<DocumentSnapshot>) = page.mapNotNull { doc ->
+            val sender = doc.getString("sender") ?: return@mapNotNull null
+            val time = doc.getTimestamp("sent")?.toDate()?.time ?: return@mapNotNull null
+            val pick = if (doc.getString("kind") == "room") null else Pick(
+                doc.getLong("item")?.toInt() ?: return@mapNotNull null,
+                if (doc.getString("kind") == "tv") MediaType.TV else MediaType.MOVIE,
+                doc.getString("title").orEmpty()
+            )
+            Notice(doc.id, sender, doc.getString("room").orEmpty(), pick, time)
+        }
+
+    suspend fun loadOlder() {
+        val id = session ?: return
+        val cursor = olderCursor ?: return
+        if (loadingOlder) return
+        loadingOlder = true
+        archiveError = null
+        try {
+            val page = inbox(id).orderBy("sent", Query.Direction.DESCENDING)
+                .startAfter(cursor).limit(50).get(Source.SERVER).await().documents
+            if (session != id || olderCursor !== cursor) return
+            notices = (notices + parseNotices(page)).distinctBy { it.id }
+            olderCursor = page.lastOrNull()?.takeIf { page.size == 50 }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            if (session == id && olderCursor === cursor)
+                archiveError = "Nie udało się pobrać starszych wiadomości. Spróbuj ponownie."
+        } finally {
+            loadingOlder = false
+        }
+    }
+
     var problem by mutableStateOf<String?>(null)
         private set
     var now by mutableLongStateOf(System.currentTimeMillis())
@@ -129,16 +169,10 @@ class Social {
             .addSnapshotListener { docs, error ->
                 if (session != id) return@addSnapshotListener
                 if (error != null) problem = "Nie można odczytać wiadomości. Sprawdź reguły Firebase."
-                notices = docs?.documents.orEmpty().mapNotNull { doc ->
-                    val sender = doc.getString("sender") ?: return@mapNotNull null
-                    val time = doc.getTimestamp("sent")?.toDate()?.time ?: return@mapNotNull null
-                    val pick = if (doc.getString("kind") == "room") null else Pick(
-                        doc.getLong("item")?.toInt() ?: return@mapNotNull null,
-                        if (doc.getString("kind") == "tv") MediaType.TV else MediaType.MOVIE,
-                        doc.getString("title").orEmpty()
-                    )
-                    Notice(doc.id, sender, doc.getString("room").orEmpty(), pick, time)
-                }
+                val page = docs?.documents.orEmpty()
+                notices = parseNotices(page)
+                olderCursor = page.lastOrNull()?.takeIf { page.size == 50 }
+                archiveError = null
             }
         try {
             while (isActive) {
@@ -174,6 +208,8 @@ class Social {
             names.clear()
             active.clear()
             update(emptyList())
+            olderCursor = null
+            archiveError = null
             notices = emptyList()
             code = ""
             alias = ""
@@ -193,7 +229,10 @@ class Social {
         }.await()
     }
 
-    suspend fun dismiss(id: String, notice: Notice) = inbox(id).document(notice.id).delete().await()
+    suspend fun dismiss(id: String, notice: Notice) {
+        inbox(id).document(notice.id).delete().await()
+        if (session == id) notices = notices.filterNot { it == notice }
+    }
 }
 
 fun Link.other(me: String) = if (from == me) to else from

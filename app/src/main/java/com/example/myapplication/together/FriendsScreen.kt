@@ -1,6 +1,7 @@
 package com.example.myapplication.together
 
 import androidx.compose.foundation.layout.*
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -64,7 +65,8 @@ internal fun FriendPicker(vm: TogetherViewModel, pick: Pick? = null) {
 internal fun Inbox(vm: TogetherViewModel, open: (Int, MediaType) -> Unit) {
     val social = vm.social
     val messages = social.notices.filter { it.sender in vm.friends }
-    if (messages.isEmpty()) return
+    if (messages.isEmpty() && !social.hasOlder) return
+    val scope = rememberCoroutineScope()
     Text("Zaproszenia i polecenia", style = MaterialTheme.typography.titleLarge)
     messages.forEach { notice ->
         val pick = notice.pick
@@ -85,6 +87,12 @@ internal fun Inbox(vm: TogetherViewModel, open: (Int, MediaType) -> Unit) {
                     TextButton({ vm.dismiss(notice) }, enabled = !vm.busy) { Text("Usuń") }
                 }
             }
+        }
+    }
+    social.archiveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    if (social.hasOlder) {
+        TextButton(onClick = { scope.launch { social.loadOlder() } }, enabled = !social.loadingOlder) {
+            Text(if (social.loadingOlder) "Pobieranie…" else "Pokaż starsze wiadomości")
         }
     }
 }

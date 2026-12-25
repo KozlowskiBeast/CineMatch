@@ -10,10 +10,14 @@ const url='http://127.0.0.1:18281/v1/'+prefix
 const db=client(url,prefix,'owner')
 const uid=()=>randomUUID().replaceAll('-','')
 const enc=v=>Buffer.from(JSON.stringify(v)).toString('base64url')
-async function access(id,path,status,data){
+function token(id){
   const iat=Math.floor(Date.now()/1000)
   const jwt=enc({alg:'none',typ:'JWT'})+'.'+enc({sub:id,user_id:id,iat,exp:iat+3600,auth_time:iat,
     aud:project,iss:'https://securetoken.google.com/'+project,firebase:{sign_in_provider:'password'}})+'.'
+  return jwt
+}
+async function access(id,path,status,data){
+  const jwt=token(id)
   const response=await fetch(url+'/'+path,{headers:{Authorization:'Bearer '+jwt,'Content-Type':'application/json'},
     method:data?'PATCH':'GET',body:data?JSON.stringify(db.put(path,data).update):undefined})
   assert.equal(response.status,status,path)
@@ -105,4 +109,74 @@ test('only a new authenticated deletion can resume an interrupted request',async
   assert.equal(await db.get(profile),null)
   assert.ok((await db.get(path)).fields.expires)
   await assert.rejects(run(),{status:409})
+})
+
+test('inbox cursor reads older notices with equal timestamps only for the owner', async()=>{
+  const id=uid(), parent='profiles/'+id
+  const sent={timestampValue:'2026-01-01T10:00:00Z'}
+  await db.commit(Array.from({length:53},(_,i)=>{
+    const write=db.put(parent+'/inbox/msg'+i,{})
+    write.update.fields.sent=sent
+    return write
+  }))
+  async function page(user,after,status){
+    const query={from:[{collectionId:'inbox'}],limit:50,orderBy:[
+      {field:{fieldPath:'sent'},direction:'DESCENDING'},
+      {field:{fieldPath:'__name__'},direction:'DESCENDING'}]}
+    if(after)query.startAt={values:[sent,{referenceValue:after}],before:false}
+    const result=await fetch(url+'/'+parent+':runQuery',{method:'POST',
+      headers:{Authorization:'Bearer '+token(user),'Content-Type':'application/json'},
+      body:JSON.stringify({structuredQuery:query})})
+    assert.equal(result.status,status,result.status===status?undefined:await result.text())
+    if(result.ok)return (await result.json()).map(row=>row.document.name)
+  }
+  const first=await page(id,null,200)
+  assert.equal(first.length,50)
+  const rest=await page(id,first.at(-1),200)
+  assert.equal(rest.length,3)
+  assert.equal(new Set([...first,...rest]).size,53)
+  await page(uid(),first.at(-1),403)
+})
+
+test('room code cannot bypass a block by either side, including a non-host',async()=>{
+  const a=uid(),b=uid(),c=uid(),code=String(randomInt(100000,1000000))
+  const join={action:'join',name:'Player'}
+  await db.room(code,a,create)
+  await db.room(code,b,join)
+  for(const [from,to] of [[b,c],[c,b],[a,c]]) {
+    const path='profiles/'+from+'/blocks/'+to
+    await db.commit([db.put(path,{label:'Test'})])
+    await assert.rejects(db.room(code,c,join),{status:403})
+    await access(c,'privateRooms/'+code,403)
+    assert.equal(JSON.parse((await db.get('roomSecrets/'+code)).fields.state.stringValue).names[c],undefined)
+    await db.commit([db.drop(path)])
+  }
+  await db.room(code,c,join)
+  await access(c,'privateRooms/'+code,200)
+  await db.commit([db.drop('roomSecrets/'+code),db.drop('privateRooms/'+code)])
+})
+
+test('contacts beyond the first hundred are available only to members',async()=>{
+  const id=uid()
+  await db.commit(Array.from({length:103},()=>{
+    const friend=uid()
+    return db.put('links/'+id+'_'+friend,{members:[id,friend],accepted:true})
+  }))
+  async function links(user,after,status){
+    const query={from:[{collectionId:'links'}],limit:100,
+      orderBy:[{field:{fieldPath:'__name__'},direction:'ASCENDING'}],where:{fieldFilter:{
+      field:{fieldPath:'members'},op:'ARRAY_CONTAINS',value:{stringValue:id}}}}
+    if(after)query.startAt={values:[{referenceValue:after}],before:false}
+    const result=await fetch(url+':runQuery',{method:'POST',
+      headers:{Authorization:'Bearer '+token(user),'Content-Type':'application/json'},
+      body:JSON.stringify({structuredQuery:query})})
+    assert.equal(result.status,status,result.status===status?undefined:await result.text())
+    if(result.ok)return (await result.json()).map(row=>row.document.name)
+  }
+  const first=await links(id,null,200)
+  assert.equal(first.length,100)
+  const rest=await links(id,first.at(-1),200)
+  assert.equal(rest.length,3)
+  assert.equal(new Set([...first,...rest]).size,103)
+  await links(uid(),first.at(-1),403)
 })

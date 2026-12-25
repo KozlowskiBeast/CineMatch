@@ -11,10 +11,18 @@ class GroupRoundTest {
         return GroupRound("123456", "uid1", names, names.mapValues { deck.size }, deck, true)
     }
 
+    @Test fun contactsAndPendingInvites() {
+        val links = listOf(Link("1","me","zoe",true), Link("2","me","adam",false),
+            Link("3","ola","me",false), Link("4","me","ala",true))
+        assertEquals(listOf("3","4","1","2"), orderedContacts(links,"me","") { it }.map { it.id })
+        assertEquals(listOf("3","4"), orderedContacts(links,"me"," LA ") { it }.map { it.id })
+    }
+
     @Test fun progressAloneDoesNotRevealMatches() {
         for (n in 2..10) {
             val game = group(n)
             val waiting = game.copy(progress = game.progress + ("uid$n" to 4))
+            assertEquals(listOf("Gracz $n"), waiting.waitingFor)
             assertFalse(waiting.finished)
             assertTrue(waiting.matches.isEmpty())
             assertEquals(n - 1, waiting.completed)

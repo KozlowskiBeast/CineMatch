@@ -86,6 +86,26 @@ export function client(url, prefix, token) {
     const rows = await send((parent?'/'+parent:'')+':runQuery',{structuredQuery:q})
     return rows.flatMap(row=>row.document?[row.document]:[])
   }
+  async function admit(writes, members, id) {
+    // Read both directions under the same transaction as the membership change.
+    const documents = members.flatMap(other=>[
+      prefix+'/profiles/'+id+'/blocks/'+other,
+      prefix+'/profiles/'+other+'/blocks/'+id
+    ])
+    const {transaction}=await send(':beginTransaction',{options:{readWrite:{}}})
+    check(transaction,503)
+    try {
+      const rows=await send(':batchGet',{documents,transaction})
+      const absent=new Set(rows.map(row=>row.missing))
+      check(!rows.some(row=>row.found),403)
+      check(documents.every(path=>absent.has(path)),503)
+      await send(':commit',{writes,transaction})
+    } catch (e) {
+      await send(':rollback',{transaction}).catch(()=>{})
+      throw e
+    }
+  }
+
   async function room(code,id,cmd) {
     check(/^\d{6}$/.test(code) && typeof code === 'string')
     const path = 'roomSecrets/'+code, publicPath='privateRooms/'+code
@@ -96,7 +116,10 @@ export function client(url, prefix, token) {
       const secret=next?put(path,{state:JSON.stringify(next),expires:next.expires,members:Object.keys(next.names)}):drop(path)
       secret.currentDocument=before?{updateTime:before.updateTime}:{exists:false}
       try {
-        await commit([secret,next?put(publicPath,view(next)):drop(publicPath)])
+        const writes=[secret,next?put(publicPath,view(next)):drop(publicPath)]
+        if(cmd.action==='join' && !Object.hasOwn(state.names,id)){
+          await admit(writes,Object.keys(state.names),id)
+        } else await commit(writes)
         return
       }catch(e){if(e.status!==409 || i===4)throw e}
     }

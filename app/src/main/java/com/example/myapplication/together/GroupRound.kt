@@ -25,8 +25,14 @@ data class GroupRound(
         }
     }
     val completed get() = progress.values.count { it == deck.size }
+    val waitingFor get() = names.filterKeys { progress.getValue(it) < deck.size }.values.toList()
     val finished get() = resultIndices != null
     val matches get() = resultIndices.orEmpty().map { deck[it] }
 }
 
 fun threshold(players: Int, majority: Boolean) = if (majority) (players * 7 + 9) / 10 else players
+
+internal fun orderedContacts(links: List<Link>, uid: String, filter: String, label: (String) -> String) =
+    links.filter { label(it.other(uid)).contains(filter.trim(), ignoreCase = true) }
+        .sortedWith(compareBy<Link> { if (it.accepted) 1 else if (it.to == uid) 0 else 2 }
+            .thenBy { label(it.other(uid)).lowercase() })

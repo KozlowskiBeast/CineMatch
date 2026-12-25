@@ -62,15 +62,51 @@ class Online(
         ).await()
     }
 
-    fun observeLinks(onError: () -> Unit, onChange: (List<Link>) -> Unit): ListenerRegistration =
-        links.whereArrayContains("members", requireNotNull(uid)).limit(100)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) onError()
-                else onChange(snapshot?.documents.orEmpty().mapNotNull { doc ->
-                    val members = doc.get("members") as? List<*> ?: return@mapNotNull null
-                    Link(doc.id, members[0].toString(), members[1].toString(), doc.getBoolean("accepted") == true)
-                })
+    fun observeLinks(onError: () -> Unit, onChange: (List<Link>) -> Unit): ListenerRegistration {
+        val query = links.whereArrayContains("members", requireNotNull(uid))
+            .orderBy(com.google.firebase.firestore.FieldPath.documentId()).limit(100)
+        val listeners = mutableListOf<ListenerRegistration>()
+        val pages = mutableListOf<List<Link>>()
+        val ends = mutableListOf<String?>()
+        fun trim(size: Int) {
+            while (listeners.size > size) {
+                listeners.removeAt(listeners.lastIndex).remove()
+                pages.removeAt(pages.lastIndex)
+                ends.removeAt(ends.lastIndex)
             }
+        }
+        fun watch(after: com.google.firebase.firestore.DocumentSnapshot?) {
+            val index = pages.size
+            pages.add(emptyList())
+            ends.add(null)
+            val page = after?.let { query.startAfter(it) } ?: query
+            lateinit var listener: ListenerRegistration
+            listener = page.addSnapshotListener { snapshot, error ->
+                if (listeners.getOrNull(index) !== listener) return@addSnapshotListener
+                if (error != null || snapshot == null) {
+                    onError()
+                    return@addSnapshotListener
+                }
+                val docs = snapshot.documents
+                pages[index] = docs.mapNotNull { doc ->
+                    val members = doc.get("members") as? List<*> ?: return@mapNotNull null
+                    if (members.size != 2) return@mapNotNull null
+                    Link(doc.id, members[0].toString(), members[1].toString(), doc.getBoolean("accepted") == true)
+                }
+                // Firestore orders this query by document ID. A changed boundary invalidates later pages.
+                val end = docs.lastOrNull()?.takeIf { docs.size == 100 }
+                if (ends[index] != end?.id) {
+                    trim(index + 1)
+                    ends[index] = end?.id
+                    if (end != null) watch(end)
+                }
+                onChange(pages.flatten().distinctBy { it.id })
+            }
+            listeners.add(listener)
+        }
+        watch(null)
+        return ListenerRegistration { trim(0) }
+    }
 
     suspend fun respond(id: String, accept: Boolean) {
         val doc = links.document(id)
