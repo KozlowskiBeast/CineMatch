@@ -23,10 +23,11 @@ internal fun ChoiceRow(choice: Choice, change: (Choice) -> Unit) {
 }
 
 @Composable
-internal fun matchOptions(vm: TogetherViewModel, choice: Choice, initial: MatchFilters): MatchFilters {
+internal fun matchOptions(vm: TogetherViewModel, choice: Choice, initial: MatchFilters, group: Boolean = false): MatchFilters {
     val saved = vm.savedPlatforms()
     var useSaved by rememberSaveable { mutableStateOf(initial.platforms.isNotEmpty()) }
     var selected by rememberSaveable(choice) { mutableStateOf(initial.genres.toList()) }
+    var anyGenre by rememberSaveable(choice) { mutableStateOf(group && initial.anyGenre) }
     var genres by remember(choice) { mutableStateOf(emptyList<Genre>()) }
     var failed by remember(choice) { mutableStateOf(false) }
     val type = choice.type
@@ -49,7 +50,14 @@ internal fun matchOptions(vm: TogetherViewModel, choice: Choice, initial: MatchF
     if (type == null) {
         Text("Wybierz filmy lub seriale, aby wskazać gatunki.", style = MaterialTheme.typography.bodySmall)
     } else {
-        Text(if (failed) "Nie udało się pobrać gatunków" else "Gatunki · wymagane wszystkie wybrane")
+        if (group && selected.size > 1) {
+            FilterChip(anyGenre, { anyGenre = !anyGenre }, { Text("Wystarczy jeden z gatunków") })
+        }
+        Text(when {
+            failed -> "Nie udało się pobrać gatunków"
+            anyGenre && selected.size > 1 -> "Każdy może wybrać swój gatunek"
+            else -> "Gatunki · wymagane wszystkie wybrane"
+        })
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(selected.isEmpty(), { selected = emptyList() }, { Text("Dowolne") })
             genres.forEach { genre ->
@@ -60,7 +68,7 @@ internal fun matchOptions(vm: TogetherViewModel, choice: Choice, initial: MatchF
             }
         }
     }
-    return MatchFilters(if (type == null) emptySet() else selected.toSet(), if (useSaved) saved else emptySet())
+    return MatchFilters(if (type == null) emptySet() else selected.toSet(), if (useSaved) saved else emptySet(), anyGenre && selected.size > 1)
 }
 
 @Composable

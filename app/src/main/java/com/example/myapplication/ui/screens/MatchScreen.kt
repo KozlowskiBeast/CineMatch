@@ -83,7 +83,7 @@ fun MatchScreen(
         )
 
         Text(
-            "← Odrzuć    → Polub    ↑ Superpolubienie\n★ liczy się jak dwa polubienia w rekomendacjach. Limit: 3.",
+            "← Odrzuć    → Polub    ↑ Superpolubienie\n★ ma wagę dwóch polubień. Dziś zostało: ${viewModel.remaining}/3.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 12.dp)
@@ -106,7 +106,7 @@ fun MatchScreen(
                     onSuperLike = {
                         val success = viewModel.onSuperLike(topMovie)
                         if (!success) {
-                            Toast.makeText(context, "Limit 3 superpolubień. Możesz go odnowić, czyszcząc historię Match.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Kolejne 3 superpolubienia o północy czasu polskiego.", Toast.LENGTH_SHORT).show()
                         }
                         success
                     }

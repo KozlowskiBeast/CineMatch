@@ -241,8 +241,8 @@ private fun Setup(vm: TogetherViewModel) {
     }
     val filters = if (demo) MatchFilters() else matchOptions(vm, choice, MatchFilters(
         if (last?.choice == choice) last.filters.genres else emptySet(),
-        last?.filters?.platforms.orEmpty()
-    ))
+        last?.filters?.platforms.orEmpty(), last?.filters?.anyGenre == true
+    ), group = true)
     if (!demo) {
         Text(if (score == 0) "Dowolna ocena TMDB" else "Ocena TMDB od $score/10")
         Slider(score.toFloat(), { score = it.toInt() }, valueRange = 0f..9f, steps = 8)

@@ -157,7 +157,8 @@ class PolishCatalog @Inject constructor(
         val dates = request.years?.let { type.dateFilters(it) }.orEmpty().toMutableMap()
         val end = if (type == MediaType.TV) "first_air_date.lte" else "primary_release_date.lte"
         dates[end] = minOf(dates[end] ?: today, today)
-        val defaults = request.ratings == 0f..10f && request.genres.isEmpty() && request.years == null
+        val defaults = request.ratings == 0f..10f && request.genres.isEmpty() &&
+            request.anyGenres.isEmpty() && request.years == null
         api.discoverMovies(
             type.path, dates,
             providers = request.platforms.takeIf { it.isNotEmpty() }?.joinToString("|"),

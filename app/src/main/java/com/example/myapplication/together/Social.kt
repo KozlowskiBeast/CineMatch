@@ -187,10 +187,13 @@ class Social {
     suspend fun connect(id: String, cloud: Online, update: (List<Link>) -> Unit) = coroutineScope {
         session = id
         problem = null
+        var nextHeartbeat = 0L
         val privacy = presence(id).addSnapshotListener { doc, err ->
             if (session != id) return@addSnapshotListener
             visible = if (err != null || doc == null || (!doc.exists() && doc.metadata.isFromCache)) null
                 else doc.getBoolean("hidden") != true
+            val seen = doc?.getTimestamp("seen")?.toDate()?.time
+            if (seen != null) nextHeartbeat = minOf(seen, System.currentTimeMillis()) + 180_000L
         }
         val ignored = blocks(id).addSnapshotListener { docs, err ->
             if (session != id) return@addSnapshotListener
@@ -222,7 +225,6 @@ class Social {
                 }
             }
         try {
-            var nextHeartbeat = 0L
             while (isActive) {
                 now = System.currentTimeMillis()
                 try {

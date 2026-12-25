@@ -36,6 +36,18 @@ interface MovieDao {
     @Query("DELETE FROM watchlist WHERE type = :type AND id = :id")
     suspend fun removeSaved(type: MediaType, id: Int)
 
+    @Query("""DELETE FROM watched_movies WHERE type = :type AND id = :id
+        AND timestamp = :time AND userRating IS NULL
+        AND NOT EXISTS (SELECT 1 FROM watchlist WHERE type = :type AND id = :id)""")
+    suspend fun removeUnrated(type: MediaType, id: Int, time: Long): Int
+
+    @Transaction
+    suspend fun undoWatched(movie: WatchedMovieEntity, previous: WatchlistEntity?): Boolean {
+        if (removeUnrated(movie.type, movie.id, movie.timestamp) != 1) return false
+        if (previous != null) saveForLater(previous)
+        return true
+    }
+
     @Transaction
     suspend fun markWatched(movie: WatchedMovieEntity) {
         insertWatchedMovie(movie)

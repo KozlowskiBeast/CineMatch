@@ -10,6 +10,8 @@ Przykładowo, jeśli z czterech osób trzy chcą obejrzeć „Interstellar”, f
 
 Na jednym telefonie może grać od 2 do 8 osób. W trybie online do pokoju dołącza od 2 do 10 osób za pomocą sześciocyfrowego kodu.
 
+Gdy jedna osoba chce komedię, a druga kryminał, zaznaczcie oba gatunki i włączcie „Wystarczy jeden z gatunków”. Bez tej opcji każdy tytuł musi pasować do obu gatunków.
+
 ## Uruchomienie w Android Studio
 
 1. Otwórz główny katalog projektu i poczekaj na synchronizację Gradle. Do kompilacji potrzebny jest Android SDK 35.
@@ -24,7 +26,7 @@ Bieżący katalog wymaga internetu. Aplikacja korzysta z serwera wskazanego w `C
 
 W zakładce **Odkrywaj** można filtrować tytuły według gatunku, roku, oceny i dostępności na platformach VOD w Polsce. Zakładka na plakacie dodaje tytuł do listy „Do obejrzenia”. Ikona oka przenosi go do obejrzanych. Po pomyłce można wybrać **Cofnij**. Polubienia zapisują się osobno.
 
-Sekcja **Dla Ciebie** korzysta z maksymalnie czterech polubionych lub wysoko ocenionych tytułów (od 7/10). Aplikacja pobiera podobne filmy z TMDB i wyżej umieszcza te, które powtarzają się w kilku zestawach propozycji lub pasują do ulubionych gatunków. Superpolubienie ma dwa razy większą wagę niż zwykłe polubienie. Filmy podobne do ostatnio odrzuconego trafiają niżej na liście. Na karcie widać powód polecenia.
+Sekcja **Dla Ciebie** korzysta z maksymalnie czterech polubionych lub wysoko ocenionych tytułów (od 7/10). Aplikacja pobiera podobne filmy z TMDB i wyżej umieszcza te, które powtarzają się w kilku zestawach propozycji lub pasują do ulubionych gatunków. Superpolubienie ma na początku dwa razy większą wagę niż zwykłe polubienie. Można wykorzystać trzy dziennie. Licznik odnawia się o północy czasu polskiego. Filmy podobne do trzech ostatnio odrzuconych dostają mniej punktów. Na karcie widać powód polecenia.
 
 ## Pierwsze szkice
 

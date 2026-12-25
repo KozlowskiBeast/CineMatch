@@ -121,6 +121,12 @@ class LibraryRepository(
         cloud?.save(key(movie.type,movie.id),(movie.fields() - "rating") + ("savedAt" to null)) ?: local.markWatched(movie)
     suspend fun updateWatchedMovieRating(movieId: Int,type: MediaType,userRating: Float) =
         cloud?.save(key(type,movieId),mapOf("rating" to userRating)) ?: local.updateWatchedMovieRating(movieId,type,userRating)
+    suspend fun undoWatched(movie: WatchedMovieEntity, previous: WatchlistEntity?): Boolean {
+        require(previous == null || (previous.type == movie.type && previous.id == movie.id))
+        return cloud?.undoWatched(key(movie.type, movie.id), movie.timestamp, previous?.addedAt)
+            ?: local.undoWatched(movie, previous)
+    }
+
     suspend fun deleteWatchedMovie(movie: WatchedMovieEntity) =
         cloud?.save(key(movie.type,movie.id),mapOf("watchedAt" to null,"rating" to null)) ?: local.deleteWatchedMovie(movie)
     suspend fun insertMatchedMovie(movie: MatchedMovieEntity) =

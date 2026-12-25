@@ -70,8 +70,11 @@ class PosterViewModel @Inject constructor(private val library: LibraryRepository
                         host.showSnackbar("Film został już zmieniony. Sprawdź bibliotekę.")
                         return@launch
                     }
-                    library.deleteWatchedMovie(watchedItem)
-                    if (before != null) library.saveForLater(before)
+                    if (!library.undoWatched(watchedItem, before)) {
+                        host.showSnackbar("Film został już zmieniony. Sprawdź bibliotekę.")
+                    } else if (library.owner != null) {
+                        host.showSnackbar("Cofnięto i zsynchronizowano z chmurą.")
+                    }
                 } else if (before == null && current?.addedAt == time) {
                     library.removeSaved(item.type, item.id)
                 } else if (before != null && current == null && seen() == null) {
@@ -81,6 +84,8 @@ class PosterViewModel @Inject constructor(private val library: LibraryRepository
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
+                host?.showSnackbar("Brak potwierdzenia z chmury. Sprawdź połączenie i bibliotekę.")
             } catch (_: Exception) {
                 host?.showSnackbar("Nie udało się zmienić filmu. Sprawdź bibliotekę.")
             }

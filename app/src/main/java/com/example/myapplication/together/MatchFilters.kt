@@ -4,10 +4,12 @@ import com.example.myapplication.data.api.Browse
 
 data class MatchFilters(
     val genres: Set<Int> = emptySet(),
-    val platforms: Set<Int> = emptySet()
+    val platforms: Set<Int> = emptySet(),
+    val anyGenre: Boolean = false
 ) {
     fun request(choice: Choice, score: Int) = Browse(
-        type = choice.type, ratings = score.toFloat()..10f, genres = genres, platforms = platforms
+        type = choice.type, ratings = score.toFloat()..10f, genres = if (anyGenre) emptySet() else genres,
+        anyGenres = if (anyGenre) genres else emptySet(), platforms = platforms
     )
 }
 

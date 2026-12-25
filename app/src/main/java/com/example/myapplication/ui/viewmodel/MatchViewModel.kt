@@ -19,6 +19,20 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+internal fun polishDayStart(now: Long): Long =
+    java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Warsaw")).apply {
+        timeInMillis = now
+        set(java.util.Calendar.HOUR_OF_DAY, 0)
+        set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0)
+        set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+internal fun remainingStars(times: Collection<Long>, now: Long): Int {
+    val start = polishDayStart(now)
+    return (3 - times.count { it in start..now }).coerceAtLeast(0)
+}
+
 @HiltViewModel
 class MatchViewModel @Inject constructor(
     private val catalog: PolishCatalog,
@@ -35,10 +49,23 @@ class MatchViewModel @Inject constructor(
     val error = _error.asStateFlow()
     private var batch: CatalogBatch? = null
     private var excluded = emptySet<String>()
-    private var superLikes = 0
+    private var stars = emptyMap<String, Long>()
+    private val pendingStars = mutableMapOf<String, Long>()
+    var remaining by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+
+    private fun updateLimit() {
+        remaining = remainingStars((stars + pendingStars).values, System.currentTimeMillis())
+    }
     private var loading: kotlinx.coroutines.Job? = null
 
     init {
+        viewModelScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(30_000)
+                updateLimit()
+            }
+        }
         viewModelScope.launch {
             combine(library.getMatchedMovies(), library.getWatchedMovies()) { decisions, watched ->
                 decisions to watched
@@ -47,7 +74,10 @@ class MatchViewModel @Inject constructor(
                     watched.map { "${it.type.path}/${it.id}" }
                 if (!keys.containsAll(excluded)) batch = null
                 excluded = keys
-                superLikes = decisions.count { it.matchType == "SUPER_LIKE" }
+                stars = decisions.filter { it.matchType == "SUPER_LIKE" }
+                    .associate { "${it.type.path}/${it.id}" to it.timestamp }
+                pendingStars.keys.removeAll(stars.keys)
+                updateLimit()
                 _movies.value = _movies.value.filterNot { it.key in excluded }
                 if (_movies.value.isEmpty()) loadMovies()
             }
@@ -90,7 +120,8 @@ class MatchViewModel @Inject constructor(
     fun onSwipeRight(movie: Movie) = saveMatch(movie, "LIKE")
 
     fun onSuperLike(movie: Movie): Boolean {
-        if (superLikes >= 3) return false
+        updateLimit()
+        if (remaining == 0) return false
         saveMatch(movie, "SUPER_LIKE")
         return true
     }
@@ -98,10 +129,14 @@ class MatchViewModel @Inject constructor(
     private fun saveMatch(movie: Movie, matchType: String) {
         if (_movies.value.firstOrNull()?.key != movie.key) return
         _movies.value = _movies.value.drop(1)
-        if (matchType == "SUPER_LIKE") superLikes++
+        val time = System.currentTimeMillis()
+        if (matchType == "SUPER_LIKE") {
+            pendingStars[movie.key] = time
+            updateLimit()
+        }
         viewModelScope.launch {
             library.insertMatchedMovie(
-                MatchedMovieEntity(movie.id, movie.title, movie.posterPath, movie.voteAverage, matchType, type = movie.type)
+                MatchedMovieEntity(movie.id, movie.title, movie.posterPath, movie.voteAverage, matchType, timestamp = time, type = movie.type)
             )
         }
     }

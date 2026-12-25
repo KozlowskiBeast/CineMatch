@@ -83,6 +83,16 @@ class DeviceSyncTest {
                         film()?.saved == null && cloud.records.value.singleOrNull()?.key == "test"
                 }
                 synced()
+                if (role == "writer") {
+                    cloud.save("movie_9", mapOf("type" to "movie", "id" to 9, "title" to "Undo", "watchedAt" to 110L))
+                    db.waitForPendingWrites().await()
+                    check(!cloud.undoWatched("movie_9", 109L, 100L))
+                    check(cloud.undoWatched("movie_9", 110L, 100L))
+                    until("restored bookmark") {
+                        cloud.items.value.any { it.key == "movie_9" && it.saved?.addedAt == 100L && it.watched == null }
+                    }
+                    check(!cloud.undoWatched("movie_7", 103L, null))
+                }
                 signal("verified")
             } finally { cloud.close() }
         } finally {

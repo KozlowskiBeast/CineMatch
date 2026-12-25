@@ -12,6 +12,11 @@ import javax.inject.Inject
 
 data class Suggestion(val movie: Movie, val reason: String)
 
+internal fun recentWeight(weight: Int, time: Long, now: Long): Int {
+    val months = (now - time).coerceAtLeast(0L) / (30L * 24 * 60 * 60 * 1000)
+    return (weight - months.coerceAtMost(3).toInt()).coerceAtLeast(1)
+}
+
 class ForYou @Inject constructor(
     private val library: LibraryRepository,
     private val api: TmdbApi,
@@ -33,7 +38,9 @@ class ForYou @Inject constructor(
         val ratedKeys = watched.filter { it.userRating != null }.map { "${it.type.path}/${it.id}" }.toSet()
         val rejected = decisions.filter { it.matchType == "REJECT" }.map { "${it.type.path}/${it.id}" }.toSet()
         val excluded = watchedKeys + decisions.map { "${it.type.path}/${it.id}" }
-        val priority = compareByDescending<Seed> { it.weight }.thenByDescending { it.time }.thenBy { it.key }
+        val now = System.currentTimeMillis()
+        fun weight(seed: Seed) = recentWeight(seed.weight, seed.time, now)
+        val priority = compareByDescending<Seed> { weight(it) }.thenByDescending { it.time }.thenBy { it.key }
         val rated = watched.mapNotNull {
             val rating = it.userRating ?: return@mapNotNull null
             if (rating < 7f || "${it.type.path}/${it.id}" in rejected) return@mapNotNull null
@@ -47,18 +54,18 @@ class ForYou @Inject constructor(
         }.filterNot { it.key in ratedKeys }.sortedWith(priority)
         // Reserve room for both sources even when there are many high ratings.
         val seeds = (rated.take(2) + liked.take(2) + rated + liked).distinctBy { it.key }.take(4)
-        // One negative example can lower a title's position, never exclude a whole genre.
-        val negative = async {
-            val lastReject = decisions.filter { it.matchType == "REJECT" }.maxByOrNull { it.timestamp }
-            if (lastReject == null || seeds.isEmpty()) return@async emptySet<String>()
-            try {
-                api.getRecommendationsForMovie(lastReject.id, lastReject.type.path).results.map { it.key }.toSet()
-            } catch (_: java.io.IOException) {
-                emptySet()
-            } catch (_: retrofit2.HttpException) {
-                emptySet()
+        val negatives = decisions.filter { it.matchType == "REJECT" && seeds.isNotEmpty() }
+            .sortedByDescending { it.timestamp }.take(3).map { reject ->
+                async {
+                    try {
+                        api.getRecommendationsForMovie(reject.id, reject.type.path).results.map { it.key }.toSet()
+                    } catch (_: java.io.IOException) {
+                        emptySet()
+                    } catch (_: retrofit2.HttpException) {
+                        emptySet()
+                    }
+                }
             }
-        }
         val sources = seeds.map { seed ->
             async {
                 val results = try {
@@ -77,9 +84,9 @@ class ForYou @Inject constructor(
         val today = todayInPoland()
         val candidates = sources.values.map { it.first().first }.filter { Browse().accepts(it, today) }
         fun reasons(movie: Movie) = sources.getValue(movie.key).map { it.second }
-        val similarToReject = negative.await()
+        val similarToReject = negatives.awaitAll().flatten().toSet()
         val ranked = rankSuggestions(candidates, last, recent, similarToReject) { movie ->
-            reasons(movie).sumOf { it.weight } + (if (favorite(movie) != null) 8 else 0)
+            reasons(movie).sumOf { weight(it) } + (if (favorite(movie) != null) 8 else 0)
         }
         val verified = mutableListOf<Movie>()
         for (page in spreadGenres(ranked.take(40)).chunked(8)) {
@@ -95,7 +102,7 @@ class ForYou @Inject constructor(
             if (verified.size == 20) break
         }
         val results = verified.map { movie ->
-            val reason = reasons(movie).maxBy { it.weight }.reason
+            val reason = reasons(movie).maxBy { weight(it) }.reason
             Suggestion(movie, listOfNotNull(favorite(movie), reason).joinToString(" · "))
         }.toMutableList()
         rotation.remember(Shelf.RECOMMENDED, verified)

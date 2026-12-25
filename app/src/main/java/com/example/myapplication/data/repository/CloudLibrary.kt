@@ -131,6 +131,18 @@ internal class CloudLibrary(
         ref.set(fields,SetOptions.mergeFields(fields.keys.toList())).addOnFailureListener { error(it, LibraryStatus.WRITE) }
     }
 
+    suspend fun undoWatched(key: String, time: Long, savedAt: Long?): Boolean {
+        if (!active()) return false
+        val ref = films.document(key)
+        return db.runTransaction { tx ->
+            val doc = tx.get(ref)
+            if (!active() || doc.getLong("watchedAt") != time ||
+                doc.get("rating") != null || doc.get("savedAt") != null) return@runTransaction false
+            tx.update(ref, mapOf("watchedAt" to null, "savedAt" to savedAt))
+            true
+        }.await()
+    }
+
     fun save(key: String, fields: Fields) = write(films.document(key),fields)
     fun preference(fields: Fields) = write(prefs,fields)
     private fun ref(record: MatchRecord) = history.document(UUID.nameUUIDFromBytes(record.key.toByteArray()).toString())

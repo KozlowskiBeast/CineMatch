@@ -411,7 +411,7 @@ private fun PrivacyDetails() {
                 Text("Konto", style = MaterialTheme.typography.titleSmall)
                 Text("Firebase obsługuje logowanie, bibliotekę, ustawienia VOD, znajomych i historię. Gość ma wspólną lokalną bibliotekę na tym urządzeniu. Import nie usuwa oryginału. Pamięć podręczna umożliwia pracę offline.")
                 Text("Znajomi", style = MaterialTheme.typography.titleSmall)
-                Text("Znajomi widzą pseudonim oraz opcjonalny status z ostatnich dwóch minut. W Match → Pokoje i znajomi możesz ukryć status, zablokować kontakt lub usunąć konto.")
+                Text("Znajomi widzą pseudonim oraz opcjonalny status aktywności przez około 4 minuty od ostatniej aktualizacji. W Match → Pokoje i znajomi możesz ukryć status, zablokować kontakt lub usunąć konto.")
                 Text("Pokoje", style = MaterialTheme.typography.titleSmall)
                 Text("Cloudflare przetwarza token logowania i głosy. Gracze widzą skład, postęp i dopasowania. Z wyniku można czasem wywnioskować cudzy wybór. Serwer usuwa głosy po obliczeniu wyniku. Pokój wygasa po 2 godzinach. Sprzątanie działa co 15 minut, wiadomości są usuwane po 30 dniach.")
                 Text("Katalog", style = MaterialTheme.typography.titleSmall)

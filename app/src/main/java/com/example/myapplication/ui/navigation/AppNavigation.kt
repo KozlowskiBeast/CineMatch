@@ -60,7 +60,25 @@ fun AppNavigation(settings: com.example.myapplication.ui.viewmodel.SettingsViewM
             val show = currentRoute?.startsWith("detail") != true
             val posterHost = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
             Scaffold(
-                snackbarHost = { androidx.compose.material3.SnackbarHost(posterHost) },
+                snackbarHost = {
+                    androidx.compose.material3.SnackbarHost(posterHost) { data ->
+                        val status by settings.library.status.collectAsState()
+                        androidx.compose.material3.Snackbar(
+                            action = data.visuals.actionLabel?.let { label ->
+                                @Composable { androidx.compose.material3.TextButton(onClick = data::performAction) {
+                                    Text(label, color = androidx.compose.material3.MaterialTheme.colorScheme.inversePrimary)
+                                } }
+                            }
+                        ) {
+                            Column {
+                                Text(data.visuals.message)
+                                if (data.visuals.actionLabel != null && settings.library.owner != null) {
+                                    Text(status.message, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                },
                 bottomBar = { if (show && !wide) Destinations(navController, false) }
             ) { padding ->
                 Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
