@@ -16,18 +16,19 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.myapplication"
+        applicationId = providers.gradleProperty("cineMatchApplicationId").orElse("com.example.myapplication").get()
         minSdk = 24
         targetSdk = 35
         buildConfigField("String", "CATALOG_URL", "\"https://cinematch-catalog-985c3.cinematch-985c3.workers.dev/\"")
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
+            isDebuggable = false
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

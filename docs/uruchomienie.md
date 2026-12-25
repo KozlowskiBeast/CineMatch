@@ -39,3 +39,37 @@ Testy CatalogFlowTest używają tymczasowej biblioteki Room. Dodatkowy test z bi
 ```powershell
 .\gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.example.myapplication.CatalogFlowTest" "-Pandroid.testInstrumentationRunnerArguments.liveCatalog=true"
 ```
+
+## Jak sprawdzić APK przed przekazaniem do testów
+
+W katalogu projektu uruchom w PowerShellu poniższe polecenie. Potrzebujesz JDK i Android SDK Build Tools.
+
+```powershell
+.\docs\sprawdz-apk.ps1 -Apk .\app\build\outputs\apk\debug\app-debug.apk
+```
+
+Skrypt sprawdza podpis i pokazuje wersję aplikacji, identyfikator pakietu oraz odcisk certyfikatu. Ostatni wiersz to SHA-256 całego pliku. Porównaj go z wynikiem z drugiego komputera, żeby sprawdzić, czy obie osoby testują ten sam plik.
+
+## Wersja dla testerów i wydanie
+
+Wersja 1.1 ma kod 2. Żeby zaktualizować wcześniejsze APK bez utraty danych, użyj tego samego identyfikatora i certyfikatu co wcześniej. Jeśli Android odrzuca aktualizację, porównaj te wartości w obu plikach przed odinstalowaniem aplikacji. Odinstalowanie usuwa lokalne dane gościa.
+
+Wariant release ma wyłączone debugowanie. Poniższe polecenie buduje niepodpisane pliki do kontroli kompilacji.
+
+```powershell
+.\gradlew.bat :app:assembleRelease :app:bundleRelease
+```
+
+Dla osobnej aplikacji w sklepie zarejestruj wybrany identyfikator w Firebase. Dodaj odciski certyfikatów używanych do logowania Google i pobierz konfigurację google-services.json z odpowiednim klientem do katalogu app. Zachowaj też klienta dla dotychczasowych testerów. Zmiana identyfikatora tworzy osobną instalację.
+
+W osobnej kopii projektu ustaw w lokalnym gradle.properties właściwość cineMatchApplicationId na zarejestrowany identyfikator. Dotyczy ona wszystkich wariantów w tej kopii. Nie wysyłaj tej zmiany na GitHuba. W Android Studio wybierz Build → Generate Signed Bundle / APK, następnie wariant release. Klucz trzymaj poza repozytorium i zachowaj kopię zapasową.
+
+Dla podpisanego APK podaj oczekiwany identyfikator i odcisk SHA-256 z zaufanego certyfikatu, niezależnie od sprawdzanego pliku.
+
+```powershell
+.\docs\sprawdz-apk.ps1 -Apk .\app\release\app-release.apk -Release -ApplicationId $id -CertificateSha256 $odcisk
+```
+
+Skrypt odrzuca też przykładowy identyfikator, podpis Android Debug i włączone debugowanie. Sprawdza APK, nie sprawdza pakietów AAB.
+
+Przed przekazaniem wydania sprawdź na dwóch kontach testowych logowanie Google, zapis filmu po odzyskaniu sieci, zaproszenie znajomego i wynik wspólnej rundy. Po wdrożeniu Workera sprawdź też, czy blokada uniemożliwia wejście kodem do pokoju.

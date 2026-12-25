@@ -21,3 +21,9 @@ local.properties
 /.wrangler/
 /.idea/appInsightsSettings.xml
 /.idea/deploymentTargetSelector.xml
+
+# Podpis wydania
+*.jks
+*.keystore
+*.p12
+keystore.properties
