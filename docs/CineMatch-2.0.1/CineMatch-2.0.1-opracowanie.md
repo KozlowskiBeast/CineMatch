@@ -31,49 +31,52 @@ Rzeszów 2026
 5. [Przebieg trzech scenariuszy](#s5)
 6. [Reguły wspólnego wyboru](#s6)
 7. [Skąd biorą się polecenia](#s7)
-8. [Architektura aplikacji](#s8)
-9. [Klasy rundy lokalnej](#s9)
-10. [Podział kodu na pakiety](#s10)
-11. [Komponenty i interfejsy](#s11)
-12. [Organizacja danych w Firestore](#s12)
-13. [Synchronizacja i prywatność](#s13)
-14. [Sekwencja zapisu tytułu](#s14)
-15. [Sekwencja głosowania](#s15)
-16. [Przebieg rundy demonstracyjnej](#s16)
-17. [Plan testów odbiorowych](#s17)
-18. [Wartości graniczne i automatyzacja](#s18)
-19. [Uruchomienie i utrzymanie](#s19)
-20. [Budowanie i weryfikacja wydania](#s20)
-21. [Źródła i zakres opracowania](#s21)
-22. [Jak korzystać z CineMatch](#s22)
-23. [Pierwsze uruchomienie](#s23)
-24. [Filmy i seriale](#s24)
-25. [Gdzie obejrzeć film?](#s25)
-26. [Wyszukiwanie tytułu](#s26)
-27. [Film i serial w szczegółach](#s27)
-28. [Wybór trybu](#s28)
-29. [Filtry solo](#s29)
-30. [Skróty na plakacie](#s30)
-31. [Rozpoczęcie gry lokalnej](#s31)
-32. [Runda lokalna](#s32)
-33. [Zmiana gracza i przerwanie gry](#s33)
-34. [Wyniki rundy](#s34)
-35. [Historia dopasowań](#s35)
-36. [Polecenia i ulubione gatunki](#s36)
-37. [Lista do obejrzenia](#s37)
-38. [Obejrzane filmy i oceny](#s38)
-39. [Polubienia z Match](#s39)
-40. [Ustawienia użytkownika](#s40)
-41. [Ciemny motyw i kolory](#s41)
-42. [Platformy w ustawieniach](#s42)
-43. [Prywatność i historia decyzji](#s43)
-44. [Wejście do gry online](#s44)
-45. [Znajomi i skrzynka](#s45)
-46. [Blokowanie i usunięcie konta](#s46)
-47. [Dwa sposoby wejścia do pokoju](#s47)
-48. [Zapraszanie uczestników](#s48)
-49. [Skład i głosowanie](#s49)
-50. [Oczekiwanie i wynik](#s50)
+8. [Wykorzystane technologie i narzędzia](#s8)
+9. [Usługi sieciowe i przechowywanie danych](#s9)
+10. [Środowisko pracy i testowanie](#s10)
+11. [Architektura aplikacji](#s11)
+12. [Klasy rundy lokalnej](#s12)
+13. [Podział kodu na pakiety](#s13)
+14. [Komponenty i interfejsy](#s14)
+15. [Organizacja danych w Firestore](#s15)
+16. [Synchronizacja i prywatność](#s16)
+17. [Sekwencja zapisu tytułu](#s17)
+18. [Sekwencja głosowania](#s18)
+19. [Przebieg rundy demonstracyjnej](#s19)
+20. [Plan testów odbiorowych](#s20)
+21. [Wartości graniczne i automatyzacja](#s21)
+22. [Uruchomienie i utrzymanie](#s22)
+23. [Budowanie i weryfikacja wydania](#s23)
+24. [Źródła i zakres opracowania](#s24)
+25. [Jak korzystać z CineMatch](#s25)
+26. [Pierwsze uruchomienie](#s26)
+27. [Filmy i seriale](#s27)
+28. [Gdzie obejrzeć film?](#s28)
+29. [Wyszukiwanie tytułu](#s29)
+30. [Film i serial w szczegółach](#s30)
+31. [Wybór trybu](#s31)
+32. [Filtry solo](#s32)
+33. [Skróty na plakacie](#s33)
+34. [Rozpoczęcie gry lokalnej](#s34)
+35. [Runda lokalna](#s35)
+36. [Zmiana gracza i przerwanie gry](#s36)
+37. [Wyniki rundy](#s37)
+38. [Historia dopasowań](#s38)
+39. [Polecenia i ulubione gatunki](#s39)
+40. [Lista do obejrzenia](#s40)
+41. [Obejrzane filmy i oceny](#s41)
+42. [Polubienia z Match](#s42)
+43. [Ustawienia użytkownika](#s43)
+44. [Ciemny motyw i kolory](#s44)
+45. [Platformy w ustawieniach](#s45)
+46. [Prywatność i historia decyzji](#s46)
+47. [Wejście do gry online](#s47)
+48. [Znajomi i skrzynka](#s48)
+49. [Blokowanie i usunięcie konta](#s49)
+50. [Dwa sposoby wejścia do pokoju](#s50)
+51. [Zapraszanie uczestników](#s51)
+52. [Skład i głosowanie](#s52)
+53. [Oczekiwanie i wynik](#s53)
 
 <a id="s1"></a>
 
@@ -205,6 +208,72 @@ Niedawne wyświetlenie obniża wynik o 10 punktów. Aplikacja ogranicza serie po
 
 <a id="s8"></a>
 
+## Wykorzystane technologie i narzędzia
+
+CineMatch składa się z aplikacji na Androida napisanej w Kotlinie oraz dwóch usług napisanych w JavaScripcie. Ich współpracę można prześledzić od wyświetlenia plakatu po zapis filmu i wybór wspólnego seansu.
+
+### Kotlin i współprogramy
+
+Kotlin służy do obsługi ekranów i reguł działania aplikacji. Przykładowo LocalRound.vote tworzy nowy stan rundy po każdym głosie. Współprogramy pozwalają czekać na odpowiedź serwera bez blokowania interfejsu, a Flow przekazuje kolejne zmiany biblioteki.
+
+### Jetpack Compose, Material 3 i Navigation Compose
+
+Compose buduje widok na podstawie aktualnych danych. Gdy film trafia do kolejki, na plakacie zmienia się kolor zakładki. Material 3 dostarcza przyciski, karty i motywy. Navigation Compose obsługuje przejścia między ekranami, na przykład z katalogu do opisu filmu.
+
+### ViewModel i Hilt
+
+ViewModel przechowuje stan ekranu przy zmianach konfiguracji telefonu. SearchViewModel obsługuje wyszukiwanie, a PosterViewModel odpowiada za skróty na plakacie. Hilt przekazuje potrzebne obiekty, np. LibraryRepository, dzięki czemu ekrany korzystają ze wspólnej obsługi biblioteki.
+
+### Retrofit, OkHttp, Gson i Coil
+
+Retrofit opisuje operacje dostępne przez interfejs TmdbApi. OkHttp przesyła żądania HTTP, a konwerter Gson zamienia odpowiedź JSON na obiekty aplikacji. Pobranie listy filmów i wyświetlenie obrazów to osobne zadania. Coil ładuje plakaty dla kart widocznych na ekranie.
+
+<a id="s9"></a>
+
+## Usługi sieciowe i przechowywanie danych
+
+Otwarcie katalogu, zapisanie zakładki i oddanie głosu korzystają z różnych usług. Podział wynika z tego, kto powinien mieć dostęp do danych i w którym miejscu można wykonać daną operację.
+
+### JavaScript i Cloudflare Workers
+
+Cloudflare Workers uruchamia kod JavaScript po stronie serwera. Moduł worker/index.mjs pośredniczy w pobieraniu katalogu, więc klucza TMDB nie trzeba umieszczać w APK. Druga usługa, w worker/privacy, obsługuje pokoje, liczenie głosów i usuwanie wygasłych danych.
+
+### TMDB i JustWatch
+
+TMDB udostępnia między innymi identyfikatory, opisy, oceny i ścieżki do plakatów. Informacje o dostawcach VOD pochodzą z JustWatch za pośrednictwem TMDB. Dzięki temu karta tytułu może pokazać platformy dostępne w Polsce obok informacji o filmie.
+
+### Firebase Authentication i Cloud Firestore
+
+Firebase Authentication identyfikuje użytkownika i wydaje token sesji. Cloud Firestore przechowuje dokumenty, m.in. bibliotekę konta, znajomości oraz stan pokoju. Użytkownik może więc otworzyć tę samą bibliotekę na drugim urządzeniu. Indywidualne głosy przetwarza usługa serwerowa.
+
+### Room i SQLite
+
+Room udostępnia w Kotlinie operacje na lokalnej bazie SQLite. Dla gościa LibraryRepository kieruje zapis zakładki do MovieDao. Taki zapis pozostaje na telefonie po zamknięciu aplikacji. Po zalogowaniu na stałe konto repozytorium korzysta z osobnej biblioteki w chmurze.
+
+<a id="s10"></a>
+
+## Środowisko pracy i testowanie
+
+Aplikacja na Androida i usługi sieciowe mają osobne zestawy narzędzi. Zmianę w regułach głosowania można dzięki temu sprawdzić niezależnie od wyglądu kart na telefonie.
+
+### Android Studio, Android SDK i Gradle
+
+Android Studio służy do pracy z kodem, uruchamiania emulatora i analizy logów. Android SDK dostarcza narzędzia platformy. Gradle pobiera zależności, kompiluje aplikację i tworzy APK. Plik app/build.gradle.kts określa konfigurację modułu i używane biblioteki.
+
+### JUnit i testy interfejsu Compose
+
+JUnit pozwala sprawdzać reguły rundy w środowisku JVM. Przykładowo LocalRoundTest weryfikuje jednomyślność graczy. Testy Compose wykonują czynności na urządzeniu lub emulatorze. PosterButtonsTest sprawdza, czy dotknięcie skrótu na plakacie pozostawia użytkownika w katalogu.
+
+### Node.js, npm i Wrangler
+
+Node.js uruchamia testy JavaScript poleceniem node --test. W katalogu worker skrypt npm test wywołuje ten mechanizm. Pozwala to sprawdzić logikę przed publikacją. Wrangler służy do wdrażania kodu w Cloudflare Workers i ustawiania sekretów usług.
+
+### Git, GitHub i PlantUML
+
+Git zapisuje historię zmian, a GitHub udostępnia kod i dokumentację projektu. Dzięki identyfikatorowi commitu można wrócić do kodu opisywanego wydania. PlantUML generuje diagramy z tekstu w pliku diagramy/modele.puml. Zmianę modelu można więc porównać w Git tak samo jak zmianę kodu.
+
+<a id="s11"></a>
+
 ## Architektura aplikacji
 
 Ekrany napisano w Kotlinie z użyciem Jetpack Compose. ViewModel przechowuje stan ekranu, a przepływy Flow przekazują aktualizacje danych. Hilt dostarcza zależności. Schemat pokazuje trzy główne drogi przepływu danych.
@@ -228,7 +297,7 @@ Retrofit i OkHttp przekazują żądania do Workera katalogu. Klucz usługi TMDB 
 
 Firebase Authentication identyfikuje uczestników. Osobny Worker przyjmuje głosy i aktualizuje stan pokoju. Na telefon wracają informacje o postępie i wyniku.
 
-<a id="s9"></a>
+<a id="s12"></a>
 
 ## Klasy rundy lokalnej
 
@@ -240,7 +309,7 @@ Model obejmuje stan rundy i obliczanie wyniku dla FR06. Metoda vote zwraca nowy 
 
 TogetherViewModel dziedziczy po ViewModel. Przechowuje najwyżej jedną bieżącą rundę. Pusty romb oznacza agregację tytułów istniejących także poza rundą. Dozwolone rozmiary to 5 w demonstracji oraz 10, 15, 20, 25 i 30 w katalogu.
 
-<a id="s10"></a>
+<a id="s13"></a>
 
 ## Podział kodu na pakiety
 
@@ -252,7 +321,7 @@ Strzałka prowadzi od pakietu używającego do wykorzystywanego. Pokazano wybran
 
 SearchViewModel odpowiada za FR01. PosterViewModel i LibraryRepository obsługują skróty FR02–03. HistoryViewModel obsługuje oceny FR04, a MatchViewModel karty solo FR05. TogetherViewModel koordynuje FR06–09 i korzysta z Online przy komunikacji z pokojem.
 
-<a id="s11"></a>
+<a id="s14"></a>
 
 ## Komponenty i interfejsy
 
@@ -264,7 +333,7 @@ Diagram rozdziela elementy działające na telefonie i zewnętrzne usługi. Strz
 
 Aplikacja zarządza biblioteką przez SDK. W przypadku głosów wysyła żądanie do Workera, który rozpoznaje uczestnika i oblicza wynik. Rozdzielenie tych ścieżek pozwala ukryć pojedyncze odpowiedzi przed klientami.
 
-<a id="s12"></a>
+<a id="s15"></a>
 
 ## Organizacja danych w Firestore
 
@@ -286,7 +355,7 @@ Skrzynka inbox zawiera polecenia i zaproszenia. Podkolekcja blocks przechowuje b
 
 Stan widoczny dla uczestników obejmuje skład, zestaw, postęp i wynik. Serwer przechowuje indywidualne odpowiedzi w roomSecrets. Po obliczeniu wyniku czyści głosy. Pokój wygasa po dwóch godzinach.
 
-<a id="s13"></a>
+<a id="s16"></a>
 
 ## Synchronizacja i prywatność
 
@@ -304,7 +373,7 @@ Po oznaczeniu filmu jako obejrzanego przycisk „Cofnij” może przywrócić za
 
 Wyczyszczenie decyzji Match usuwa polubienia, superpolubienia i odrzucenia. Usunięcie konta jest osobną operacją. Nie usuwa lokalnej biblioteki gościa ani wyników zapisanych u innych graczy. Wiadomości są przeznaczone do usunięcia po 30 dniach, a zadanie porządkowe działa co 15 minut.
 
-<a id="s14"></a>
+<a id="s17"></a>
 
 ## Sekwencja zapisu tytułu
 
@@ -316,7 +385,7 @@ UC02 / FR02. Uproszczony przebieg pokazuje, jak jedna czynność prowadzi do wyb
 
 Fragment alt rozdziela zapis gościa i zapis na koncie. Odświeżenie widoku przez obserwowaną listę nie dowodzi jeszcze, że serwer przyjął zmianę. Trwałość zapisu weryfikuje T12.
 
-<a id="s15"></a>
+<a id="s18"></a>
 
 ## Sekwencja głosowania
 
@@ -328,7 +397,7 @@ UC06 / FR06. Każda poprawna odpowiedź przesuwa rundę o jedną kartę. W przyk
 
 Pętla obejmuje wszystkich uczestników. Przed ostatnim głosem lista matches pozostaje pusta. Po zakończeniu głosowania pusta lista oznacza już brak wspólnych tytułów. Rozróżnienie zapewnia właściwość finished.
 
-<a id="s16"></a>
+<a id="s19"></a>
 
 ## Przebieg rundy demonstracyjnej
 
@@ -340,7 +409,7 @@ Scenariusz UC06 obejmuje przygotowanie gry, oddanie głosów i prezentację wyni
 
 Prawidłowa runda może dać listę dopasowań albo pusty wynik. Błąd w formularzu kończy bieżącą próbę przed głosowaniem. Po korekcie można rozpocząć ponownie.
 
-<a id="s17"></a>
+<a id="s20"></a>
 
 ## Plan testów odbiorowych
 
@@ -358,7 +427,7 @@ Każdy przypadek zaczyna się od osobnego zestawu danych. Użyj profilu testoweg
 | T08 | FR08 | Wolny pokój | Wpisz aktualny kod na drugim urządzeniu. | Oba ekrany pokazują nowego gracza. |
 | T09 | FR09 | 2 graczy, obaj za A | Dokończ głosowanie. | Oba urządzenia pokazują A w wynikach. |
 
-<a id="s18"></a>
+<a id="s21"></a>
 
 ## Wartości graniczne i automatyzacja
 
@@ -380,7 +449,7 @@ LocalRoundTest.onlyUnanimousPicksAfterLastPlayer tworzy nową rundę, oddaje gł
 
 PosterButtonsTest.actionsDoNotOpenDetails sprawdza skróty na plakacie, a TogetherTest.twoPeopleCanFinishAnOfflineRound przechodzi pełną demonstrację. Pliki są w app/src/androidTest. Wynik danego wydania należy odczytać z raportów uruchomienia.
 
-<a id="s19"></a>
+<a id="s22"></a>
 
 ## Uruchomienie i utrzymanie
 
@@ -402,7 +471,7 @@ Uruchom emulator testowy i wykonaj .\gradlew.bat :app:connectedDebugAndroidTest.
 
 Po zmianie funkcji porównaj wymaganie, scenariusz i test. Zaktualizuj właściwy zrzut oraz źródło diagramu w diagramy/modele.puml. Proponowany etap CI obejmuje testy JVM, kontrolę odnośników i publikację dokumentów. W tym opracowaniu nie wdrażano potoku.
 
-<a id="s20"></a>
+<a id="s23"></a>
 
 ## Budowanie i weryfikacja wydania
 
@@ -420,7 +489,7 @@ Przeszło 49 testów jednostkowych, 25 testów backendu i 15 testów na emulator
 
 Sprawdzono utratę sieci przed zapisem i podczas zapisu. Nie był to test na dwóch fizycznych telefonach. Wydanie korzysta z podpisu debug. Przed dystrybucją sklepową potrzebna jest osobna konfiguracja aplikacji i podpisu oraz test na urządzeniach użytkowników.
 
-<a id="s21"></a>
+<a id="s24"></a>
 
 ## Źródła i zakres opracowania
 
@@ -448,7 +517,7 @@ Opis funkcji pochodzi z kodu CineMatch i dokumentacji wydania. Materiały labora
 
 Diagramy opracowano dla CineMatch w PlantUML. Zrzuty przedstawiają interfejs aplikacji. Dane filmowe i plakaty pochodzą z TMDB, a informacje o ofertach VOD z JustWatch za pośrednictwem TMDB.
 
-<a id="s22"></a>
+<a id="s25"></a>
 
 ## Jak korzystać z CineMatch
 
@@ -466,9 +535,9 @@ Otwórz Match, wybierz „Utwórz pokój lokalny” i włącz zestaw demonstracy
 
 Zrzuty pochodzą z interfejsu Androida. Wpisy biblioteki, wyniki rund, nazwy graczy i kody pokojów są przykładowe. Widoki online pokazano na przygotowanych stanach aplikacji, bez publikowania danych prawdziwych użytkowników. Plakaty i oferty VOD mogą z czasem się zmieniać. Ujęcia pochodzą z różnych sesji, dlatego liczba filmów i motyw mogą się zmieniać.
 
-Wersja Markdown używa względnych ścieżek do katalogów **ekrany** i **diagramy**. Po rozpakowaniu ZIP pozostaw je obok pliku Markdown.
+Wersja Markdown używa względnych ścieżek do katalogów **ekrany** i **diagramy**. Po rozpakowaniu ZIP pozostaw je wraz z logo-ur.png obok pliku Markdown.
 
-<a id="s23"></a>
+<a id="s26"></a>
 
 ## Pierwsze uruchomienie
 
@@ -486,7 +555,7 @@ Podpowiedź „Pierwszy seans” przedstawia katalog i sekcję Match. Oko na pla
 
 <img src="ekrany/02-odkrywaj.png" width="285" alt="Odkrywaj">
 
-<a id="s24"></a>
+<a id="s27"></a>
 
 ## Filmy i seriale
 
@@ -504,7 +573,7 @@ Karta pokazuje rodzaj produkcji i rok. Lista seriali korzysta z osobnych identyf
 
 <img src="ekrany/04-seriale.png" width="285" alt="Seriale">
 
-<a id="s25"></a>
+<a id="s28"></a>
 
 ## Gdzie obejrzeć film?
 
@@ -522,7 +591,7 @@ Wybierz zakres ocen i lat produkcji. Przy wyszukiwaniu konkretnego tytułu aktyw
 
 <img src="ekrany/06-filtry.png" width="285" alt="Filtry zaawansowane">
 
-<a id="s26"></a>
+<a id="s29"></a>
 
 ## Wyszukiwanie tytułu
 
@@ -540,7 +609,7 @@ Dotknij pola wyszukiwania, aby poprawić nazwę. Krzyżyk po prawej stronie usuw
 
 <img src="ekrany/08-szczegoly.png" width="285" alt="Edycja zapytania">
 
-<a id="s27"></a>
+<a id="s30"></a>
 
 ## Film i serial w szczegółach
 
@@ -558,7 +627,7 @@ Karta serialu podaje liczbę sezonów i odcinków oraz status produkcji. Tutaj m
 
 <img src="ekrany/10-vod.png" width="285" alt="Gra o tron">
 
-<a id="s28"></a>
+<a id="s31"></a>
 
 ## Wybór trybu
 
@@ -576,7 +645,7 @@ Przesuń kartę w lewo, by ją odrzucić, w prawo, by polubić, albo w górę, b
 
 <img src="ekrany/12-solo.png" width="285" alt="Odkrywaj solo">
 
-<a id="s29"></a>
+<a id="s32"></a>
 
 ## Filtry solo
 
@@ -594,7 +663,7 @@ Po wybraniu filmów pojawiają się przyciski gatunków. Tytuł musi spełniać 
 
 <img src="ekrany/14-filtr.png" width="285" alt="Gatunki filmów">
 
-<a id="s30"></a>
+<a id="s33"></a>
 
 ## Skróty na plakacie
 
@@ -612,7 +681,7 @@ Po oznaczeniu filmu jako obejrzanego pojawia się kolejna karta. Komunikat u do�
 
 <img src="ekrany/16-oko.png" width="285" alt="Oko">
 
-<a id="s31"></a>
+<a id="s34"></a>
 
 ## Rozpoczęcie gry lokalnej
 
@@ -624,7 +693,7 @@ Ustal liczbę osób i wpisz różne imiona. Puste pola pozostawią domyślne naz
 
 <img src="ekrany/17-lokalny.png" width="285" alt="Lokalny pokój">
 
-<a id="s32"></a>
+<a id="s35"></a>
 
 ## Runda lokalna
 
@@ -642,7 +711,7 @@ Na każdej karcie wybierz „Chcę obejrzeć” lub „Pomijam”. Pasek pokazuj
 
 <img src="ekrany/19-glos.png" width="285" alt="Głosowanie">
 
-<a id="s33"></a>
+<a id="s36"></a>
 
 ## Zmiana gracza i przerwanie gry
 
@@ -660,7 +729,7 @@ Wybierz „Wróć”, żeby kontynuować grę. Zakończenie przerywa bieżącą 
 
 <img src="ekrany/21-wyjscie.png" width="285" alt="Potwierdzenie wyjścia">
 
-<a id="s34"></a>
+<a id="s37"></a>
 
 ## Wyniki rundy
 
@@ -678,7 +747,7 @@ Spróbujcie zmienić wymagane gatunki albo rozpocząć następną rundę z innym
 
 <img src="ekrany/23-brak.png" width="285" alt="Brak wspólnego wyboru">
 
-<a id="s35"></a>
+<a id="s38"></a>
 
 ## Historia dopasowań
 
@@ -690,7 +759,7 @@ Otwórz Match i wybierz „Historia dopasowań”. Tutaj możesz wrócić do wcz
 
 <img src="ekrany/24-historia.png" width="285" alt="Poprzednie rundy">
 
-<a id="s36"></a>
+<a id="s39"></a>
 
 ## Polecenia i ulubione gatunki
 
@@ -708,7 +777,7 @@ Wskaż gatunki, do których chcesz częściej wracać. Zapisanie wyboru zmienia 
 
 <img src="ekrany/26-gatunki.png" width="285" alt="Ulubione gatunki">
 
-<a id="s37"></a>
+<a id="s40"></a>
 
 ## Lista do obejrzenia
 
@@ -726,7 +795,7 @@ Lista zapisanych tytułów pozwala otworzyć szczegóły filmu bez ponownego wys
 
 <img src="ekrany/28-kolejka.png" width="285" alt="Do obejrzenia">
 
-<a id="s38"></a>
+<a id="s41"></a>
 
 ## Obejrzane filmy i oceny
 
@@ -744,7 +813,7 @@ Wybierz wartość na skali do 10 i zatwierdź przyciskiem „Zapisz ocenę”. A
 
 <img src="ekrany/30-ocena.png" width="285" alt="Moja ocena">
 
-<a id="s39"></a>
+<a id="s42"></a>
 
 ## Polubienia z Match
 
@@ -756,7 +825,7 @@ Na tej liście znajdziesz polubienia oraz superpolubienia. Dostępne są trzy su
 
 <img src="ekrany/31-polubione.png" width="285" alt="Polubione">
 
-<a id="s40"></a>
+<a id="s43"></a>
 
 ## Ustawienia użytkownika
 
@@ -774,7 +843,7 @@ Zmień nazwę użytkownika lub wybierz zdjęcie. Zdjęcie profilowe jest przecho
 
 <img src="ekrany/33-edycja.png" width="285" alt="Edycja profilu">
 
-<a id="s41"></a>
+<a id="s44"></a>
 
 ## Ciemny motyw i kolory
 
@@ -792,7 +861,7 @@ Po dotknięciu próbki zmiany widać od razu. Znacznik przy nazwie pokazuje bie�
 
 <img src="ekrany/35-mieta.png" width="285" alt="Mięta">
 
-<a id="s42"></a>
+<a id="s45"></a>
 
 ## Platformy w ustawieniach
 
@@ -810,7 +879,7 @@ Przewiń listę lub wyszukaj platformę po nazwie. Zatwierdź przyciskiem „Zas
 
 <img src="ekrany/37-lista.png" width="285" alt="Lista dostawców">
 
-<a id="s43"></a>
+<a id="s46"></a>
 
 ## Prywatność i historia decyzji
 
@@ -828,7 +897,7 @@ Potwierdzenie usuwa reakcje Match. Obejrzane filmy, oceny i historia rozegranych
 
 <img src="ekrany/39-czyszczenie.png" width="285" alt="Czyszczenie decyzji">
 
-<a id="s44"></a>
+<a id="s47"></a>
 
 ## Wejście do gry online
 
@@ -846,7 +915,7 @@ Dodaj pseudonim oraz podaj adres e-mail i hasło. Ten widok pokazuje formularz p
 
 <img src="ekrany/41-rejestracja.png" width="285" alt="Rejestracja">
 
-<a id="s45"></a>
+<a id="s48"></a>
 
 ## Znajomi i skrzynka
 
@@ -864,7 +933,7 @@ Wyszukaj znajomego po pseudonimie, przyjmij zaproszenie albo przejdź do histori
 
 <img src="ekrany/43-znajomi.png" width="285" alt="Kontakty">
 
-<a id="s46"></a>
+<a id="s49"></a>
 
 ## Blokowanie i usunięcie konta
 
@@ -882,7 +951,7 @@ Przeczytaj zakres usuwanych danych. Operacja jest trwała i wymaga wpisania sło
 
 <img src="ekrany/45-usuniecie.png" width="285" alt="Usunięcie konta">
 
-<a id="s47"></a>
+<a id="s50"></a>
 
 ## Dwa sposoby wejścia do pokoju
 
@@ -900,7 +969,7 @@ Gospodarz wybiera długość rundy, typ tytułów, próg zgodności i filtry. Po
 
 <img src="ekrany/47-pokoj.png" width="285" alt="Utwórz pokój online">
 
-<a id="s48"></a>
+<a id="s51"></a>
 
 ## Zapraszanie uczestników
 
@@ -918,7 +987,7 @@ Zaznacz osoby, z którymi chcesz zagrać. W tym przykładzie nie wysłano żadne
 
 <img src="ekrany/49-zapros.png" width="285" alt="Zaproś znajomych">
 
-<a id="s49"></a>
+<a id="s52"></a>
 
 ## Skład i głosowanie
 
@@ -936,7 +1005,7 @@ Wybierz, czy chcesz obejrzeć daną pozycję. Numer rundy i liczba zakończonych
 
 <img src="ekrany/51-online.png" width="285" alt="Własna tura">
 
-<a id="s50"></a>
+<a id="s53"></a>
 
 ## Oczekiwanie i wynik
 
