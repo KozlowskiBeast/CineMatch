@@ -20,8 +20,8 @@ android {
         minSdk = 24
         targetSdk = 35
         buildConfigField("String", "CATALOG_URL", "\"https://cinematch-catalog-985c3.cinematch-985c3.workers.dev/\"")
-        versionCode = 4
-        versionName = "2.0.1"
+        versionCode = 5
+        versionName = "2.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

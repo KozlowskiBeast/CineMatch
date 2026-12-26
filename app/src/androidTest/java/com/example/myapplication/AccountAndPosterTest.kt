@@ -21,6 +21,11 @@ class AccountAndPosterTest {
     @get:Rule val ui = createComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
+    @Test fun friendStatusShowsFourMinutes() {
+        ui.setContent { com.example.myapplication.together.OnlineStatusHint() }
+        ui.onNodeWithText("w ciągu ostatnich 4 minut", substring = true).assertIsDisplayed()
+    }
+
     @Test fun clearOnlyConfirmedAccount() {
         val ctx = instrumentation.context
         fun prefs(name: String) = ctx.getSharedPreferences(name, 0)

@@ -20,7 +20,7 @@ Gdy jedna osoba chce komedię, a druga kryminał, zaznaczcie oba gatunki i włą
 
 ## Instalacja na telefonie
 
-Jeżeli masz plik **CineMatch-2.0.1.apk**, otwórz go na telefonie z Androidem 7.0 lub nowszym. Przy aktualizacji z poprzedniej wersji wybierz „Aktualizuj”. Biblioteka gościa jest zapisana na urządzeniu, więc przed odinstalowaniem aplikacji warto zaimportować ją na konto.
+Jeżeli masz plik **CineMatch-2.0.2.apk**, otwórz go na telefonie z Androidem 7.0 lub nowszym. Przy aktualizacji z poprzedniej wersji wybierz „Aktualizuj”. Biblioteka gościa jest zapisana na urządzeniu, więc przed odinstalowaniem aplikacji warto zaimportować ją na konto.
 
 ## Uruchomienie w Android Studio
 

@@ -26,6 +26,8 @@ internal fun ObservePresence(social: Social) {
     }
 }
 
+internal const val ONLINE_MINUTES = 4
+
 class Social {
     private val db get() = FirebaseFirestore.getInstance()
     private val profiles get() = db.collection("profiles")
@@ -111,7 +113,7 @@ class Social {
     private var session: String? = null
 
     fun label(id: String) = names[id] ?: "Kinoman · ${id.takeLast(4)}"
-    fun online(id: String) = now - (active[id] ?: 0L) < 240_000L
+    fun online(id: String) = now - (active[id] ?: 0L) < ONLINE_MINUTES * 60_000L
 
     private suspend fun register(id: String) {
         val ref = profiles.document(id)

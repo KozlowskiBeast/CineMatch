@@ -14,6 +14,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
 @Composable
+internal fun OnlineStatusHint() {
+    Text("Status online oznacza aktywność w ciągu ostatnich $ONLINE_MINUTES minut. Biblioteka i historia są prywatne.")
+}
+
+@Composable
 internal fun Login(vm: TogetherViewModel) {
     var register by rememberSaveable { mutableStateOf(false) }
     var nickname by rememberSaveable { mutableStateOf("") }
@@ -71,7 +76,7 @@ internal fun Account(vm: TogetherViewModel, open: (Int, com.example.myapplicatio
         Switch(checked = vm.social.visible == true, onCheckedChange = vm::visibility,
             enabled = !vm.busy && vm.social.visible != null)
     }
-    Text("Status dotyczy ostatnich dwóch minut. Biblioteka i historia są prywatne.")
+    OnlineStatusHint()
     if (vm.social.blocked.isNotEmpty()) {
         Text("Zablokowane kontakty", style = MaterialTheme.typography.titleMedium)
         vm.social.blocked.forEach { (id,label) ->
